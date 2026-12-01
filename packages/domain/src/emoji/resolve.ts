@@ -4,23 +4,20 @@ import { EMOJI_RULES } from './rules.js';
 
 const DEFAULT_EMOJI = '🍽️';
 
-/** Regras ordenadas da mais longa para a mais curta: a primeira que casar vence. */
-const RULES_BY_LENGTH = [...EMOJI_RULES].sort((a, b) => b.keyword.length - a.keyword.length);
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function matchesWord(text: string, keyword: string): boolean {
-  let from = 0;
-  for (;;) {
-    const i = text.indexOf(keyword, from);
-    if (i === -1) return false;
-    if (i === 0 || !/[a-z0-9]/.test(text[i - 1] ?? '')) return true;
-    from = i + 1;
-  }
-}
+/** Regras da mais longa para a mais curta; fronteira de palavra dos dois lados, plural 's'/'es' opcional. */
+const COMPILED_RULES = [...EMOJI_RULES]
+  .sort((a, b) => b.keyword.length - a.keyword.length)
+  .map((r) => ({
+    emoji: r.emoji,
+    re: new RegExp(`(?<![a-z0-9])${escapeRegExp(r.keyword)}(?:e?s)?(?![a-z0-9])`),
+  }));
 
 export function resolveEmoji(name: string, category?: string | null): string {
   const text = normalizeText(name);
-  for (const rule of RULES_BY_LENGTH) {
-    if (matchesWord(text, rule.keyword)) return rule.emoji;
+  for (const rule of COMPILED_RULES) {
+    if (rule.re.test(text)) return rule.emoji;
   }
   if (category) {
     const byCategory = TACO_CATEGORY_EMOJI[category];

@@ -13,6 +13,8 @@ export const EMOJI_RULES: readonly EmojiRule[] = [
   { keyword: 'maca', emoji: '🍎' },
   { keyword: 'pao de queijo', emoji: '🧀' },
   { keyword: 'pao', emoji: '🍞' },
+  { keyword: 'paes', emoji: '🍞' },
+  { keyword: 'paes de queijo', emoji: '🧀' },
   { keyword: 'queijo', emoji: '🧀' },
   { keyword: 'leite', emoji: '🥛' },
   { keyword: 'cafe', emoji: '☕' },

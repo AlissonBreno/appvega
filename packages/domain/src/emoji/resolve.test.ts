@@ -30,6 +30,21 @@ describe('resolveEmoji', () => {
     expect(resolveEmoji('Pão de queijo')).toBe('🧀');
     expect(resolveEmoji('Pão francês')).toBe('🍞');
   });
+  it('exige fronteira de palavra dos dois lados', () => {
+    expect(resolveEmoji('Carneiro')).toBe('🍽️');
+    expect(resolveEmoji('Carneiro', 'Frutas e derivados')).toBe('🍎');
+    expect(resolveEmoji('Cafeína')).toBe('🍽️');
+    expect(resolveEmoji('Maçaroca')).toBe('🍽️');
+  });
+  it('aceita plural e acentos', () => {
+    expect(resolveEmoji('Ovos cozidos')).toBe('🥚');
+    expect(resolveEmoji('Pães')).toBe('🍞');
+    expect(resolveEmoji('Maçã')).toBe('🍎');
+    expect(resolveEmoji('Maçãs')).toBe('🍎');
+  });
+  it('a regra mais longa vence entre várias palavras', () => {
+    expect(resolveEmoji('Café com leite')).toBe('🥛');
+  });
   it('categoria pelo nome exato', () => {
     expect(resolveEmoji('Xyz', 'Frutas e derivados')).toBe('🍎');
   });
