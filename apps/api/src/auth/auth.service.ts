@@ -1,9 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { type Me, MeSchema } from '@vega/domain';
+import { type Me, MeSchema, newId } from '@vega/domain';
 import { ApiException } from '../common/api-exception.js';
-import { uuidv7 } from '../common/uuid.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AccessTokenPayload } from './jwt.guard.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
@@ -39,17 +38,20 @@ export class AuthService {
       throw new ApiException('TOO_MANY_REQUESTS', 'Muitas tentativas. Tente novamente mais tarde.');
     }
 
+    // Reserva a tentativa já como falha, sem nenhum await entre a checagem e o registro.
+    const reservedAt = this.attempts.registerFailure(email, ip);
+
     const user = await this.prisma.user.findUnique({ where: { email } });
     const valid = user
       ? await verifyPassword(user.passwordHash, password)
       : await this.verifyDummy(password);
 
     if (!user || !valid) {
-      this.attempts.registerFailure(email, ip);
       throw new ApiException('UNAUTHORIZED', INVALID_CREDENTIALS_MESSAGE);
     }
 
     this.attempts.reset(email);
+    this.attempts.releaseIp(ip, reservedAt);
     const session = await this.issueSession(user.id);
     return { ...session, user: await this.me(user.id) };
   }
@@ -58,11 +60,11 @@ export class AuthService {
    * Abre uma sessão: grava um refresh token novo (só o hash) na família recebida ou numa
    * família nova, e assina o token de acesso `{sub, fam}`.
    */
-  async issueSession(userId: string, familyId: string = uuidv7()): Promise<Session> {
+  async issueSession(userId: string, familyId: string = newId()): Promise<Session> {
     const rawRefresh = randomBytes(32).toString('base64url');
     await this.prisma.refreshToken.create({
       data: {
-        id: uuidv7(),
+        id: newId(),
         userId,
         familyId,
         tokenHash: hashRefreshToken(rawRefresh),

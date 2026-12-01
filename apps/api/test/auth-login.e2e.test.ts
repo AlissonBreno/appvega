@@ -1,7 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ApiErrorSchema, LoginResponseSchema } from '@vega/domain';
+import { ApiErrorSchema, LoginResponseSchema, newId } from '@vega/domain';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../src/auth/password.js';
 import { LoginAttemptsService } from '../src/auth/login-attempts.service.js';
@@ -36,7 +36,7 @@ describe('POST /api/v1/auth/login e guarda JWT', () => {
   beforeEach(async () => {
     await resetDb(ctx.prisma);
     ctx.app.get(LoginAttemptsService).clear();
-    userId = randomUUID();
+    userId = newId();
     await ctx.prisma.user.create({
       data: { id: userId, email: EMAIL, passwordHash, name: 'Ana' },
     });
@@ -174,6 +174,30 @@ describe('POST /api/v1/auth/login e guarda JWT', () => {
       expect((await login(EMAIL, PASSWORD, '198.51.100.4')).status).toBe(200);
     });
 
+    it('10 logins errados simultâneos: no máximo 5 respondem 401, o resto 429', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, () => login(EMAIL, WRONG)),
+      );
+      const statuses = responses.map((r) => r.status);
+
+      expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+
+      vi.setSystemTime(Date.now() + 15 * 60_000 + 1_000);
+      expect((await login(EMAIL, PASSWORD)).status).toBe(200);
+    });
+
+    it('um login bem-sucedido não conta como falha no contador do IP', async () => {
+      const ip = '192.0.2.50';
+      for (let i = 0; i < 4; i++) await login(`x${i}@vega.test`, WRONG, ip);
+      expect((await login(EMAIL, PASSWORD, ip)).status).toBe(200);
+
+      // 4 falhas + o sucesso não reservado: a 5ª falha ainda é avaliada (401); a 6ª bloqueia.
+      expect((await login('y@vega.test', WRONG, ip)).status).toBe(401);
+      expect((await login('z@vega.test', WRONG, ip)).status).toBe(429);
+    });
+
     it('o bloqueio do e-mail cai quando a falha mais antiga sai da janela de 15 min', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       for (let i = 0; i < 5; i++) await login(EMAIL, WRONG);
@@ -216,7 +240,7 @@ describe('POST /api/v1/auth/login e guarda JWT', () => {
 
     it('com token assinado por outro segredo responde 401', async () => {
       const forged = new JwtService().sign(
-        { sub: userId, fam: randomUUID() },
+        { sub: userId, fam: newId() },
         { secret: 'outro-segredo-com-pelo-menos-32-caracteres!!', algorithm: 'HS256' },
       );
 
@@ -229,7 +253,7 @@ describe('POST /api/v1/auth/login e guarda JWT', () => {
       const now = Math.floor(Date.now() / 1000);
       const unsigned = `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url({
         sub: userId,
-        fam: randomUUID(),
+        fam: newId(),
         iat: now,
         exp: now + 900,
       })}.`;
@@ -241,7 +265,7 @@ describe('POST /api/v1/auth/login e guarda JWT', () => {
 
     it('com token HS512 do mesmo segredo responde 401', async () => {
       const token = new JwtService().sign(
-        { sub: userId, fam: randomUUID() },
+        { sub: userId, fam: newId() },
         { secret: env.JWT_SECRET, algorithm: 'HS512' },
       );
 

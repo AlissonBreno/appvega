@@ -26,10 +26,26 @@ export class LoginAttemptsService {
     );
   }
 
-  registerFailure(email: string, ip: string): void {
+  /**
+   * Conta uma falha nos dois contadores e devolve o instante registrado. O login chama isto
+   * logo depois de `isBlocked`, de forma síncrona e antes de verificar a senha (que é
+   * assíncrona): assim requisições simultâneas não passam todas pela checagem. Se a senha
+   * estiver certa, `reset(email)` e `releaseIp(ip, at)` desfazem a reserva.
+   */
+  registerFailure(email: string, ip: string): number {
     const now = Date.now();
     this.push(this.byEmail, normalizeEmail(email), now);
     this.push(this.byIp, ip, now);
+    return now;
+  }
+
+  /** Remove uma única falha do IP, a registrada em `at` (reserva de um login bem-sucedido). */
+  releaseIp(ip: string, at: number): void {
+    const failures = this.byIp.get(ip);
+    const index = failures?.lastIndexOf(at) ?? -1;
+    if (!failures || index < 0) return;
+    failures.splice(index, 1);
+    if (failures.length === 0) this.byIp.delete(ip);
   }
 
   /** Zera o contador do e-mail (login bem-sucedido). O do IP continua. */
