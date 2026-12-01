@@ -18,6 +18,8 @@ Internet ──443──▶ Traefik (Easypanel, HTTPS) ──▶ web (nginx, :80
 
 Nada de senha, IP real ou segredo neste arquivo: tudo isso fica só nas variáveis do Easypanel e no `.env` local (fora do git).
 
+> **Este runbook é a fonte da verdade da operação.** Onde ele diverge do plano (Task 29), siga o runbook; as diferenças estão no fim, em "Diferenças em relação ao plano".
+
 **Ordem da primeira subida** (Task 29): desligar o deploy automático (§6.1) → Postgres (§1.1) e o SQL do `vega_app` (§3) → API (§1.2) → web (§1.3) → domínio e DNS (§4) → VPS (§5) → merge e deploy (§6.2) → usuário (§6.4) → verificações (§6.5).
 
 ## 1. Serviços no Easypanel
@@ -98,9 +100,12 @@ psql -U postgres
 ```
 
 ```sql
-CREATE ROLE vega_app LOGIN PASSWORD '<saída de openssl rand -hex 32>';
+CREATE ROLE vega_app LOGIN;
+\password vega_app
 CREATE DATABASE vega OWNER vega_app;
 ```
+
+O `\password` pede a senha sem mostrá-la e não a grava no histórico do `psql` (cole a saída de `openssl rand -hex 32`, a mesma da `DATABASE_URL`). É o mesmo resultado do `CREATE ROLE vega_app LOGIN PASSWORD '…'` do spec (D17), sem a senha em texto no `~/.psql_history`.
 
 Confira com `\du vega_app` (sem `Superuser`) e `\l vega` (dono `vega_app`). Saia com `\q`.
 
@@ -126,18 +131,33 @@ curl -sI https://www.oappvega.com.br                # strict-transport-security,
 
 ### 5.1 SSH só com chave
 
-Antes, confirme que a sua chave entra (`ssh -i ~/.ssh/<chave> <usuário>@<ip-da-vps>`). Depois, na VPS:
+1. Confirme que a sua chave entra: `ssh -i ~/.ssh/<chave> <usuário>@<ip-da-vps>`. **Mantenha essa sessão aberta** até o passo 4.
+2. Na VPS, grave a configuração num arquivo **`00-`**. O sshd usa o **primeiro** valor que lê de cada opção, e os arquivos de `sshd_config.d/` são lidos em ordem alfabética. Um `99-vega.conf` perderia para o `50-cloud-init.conf` (`PasswordAuthentication yes`) que muitas imagens trazem, e a senha continuaria aceita sem nenhum aviso.
+   ```sh
+   ls /etc/ssh/sshd_config.d/        # veja o que já existe (ex.: 50-cloud-init.conf)
+   sudo tee /etc/ssh/sshd_config.d/00-vega.conf >/dev/null <<'EOF'
+   PasswordAuthentication no
+   KbdInteractiveAuthentication no
+   PermitRootLogin prohibit-password
+   EOF
+   sudo sshd -t && sudo systemctl reload ssh
+   ```
+3. Confira os valores **efetivos** (obrigatório; o `sshd -t` não mostra isso):
+   ```sh
+   sudo sshd -T | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin) '
+   # passwordauthentication no
+   # kbdinteractiveauthentication no
+   # permitrootlogin without-password    (é o mesmo que prohibit-password)
+   ```
+   Se aparecer `yes`, algum arquivo lido antes do `00-vega.conf` (ou o próprio `sshd_config`, antes do `Include`) define o valor: corrija ou apague a linha nele e repita.
+4. Do seu computador, numa **segunda** sessão, com a primeira ainda aberta:
+   ```sh
+   ssh <usuário>@<ip-da-vps> true && echo "chave ok"
+   ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password <usuário>@<ip-da-vps>   # tem de recusar: Permission denied (publickey)
+   ```
+   Só feche a primeira sessão depois que as duas linhas derem o resultado esperado. Se a chave falhar, desfaça pela sessão aberta (`sudo rm /etc/ssh/sshd_config.d/00-vega.conf && sudo systemctl reload ssh`).
 
-```sh
-sudo tee /etc/ssh/sshd_config.d/99-vega.conf >/dev/null <<'EOF'
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin prohibit-password
-EOF
-sudo sshd -t && sudo systemctl reload ssh
-```
-
-Teste numa **nova** sessão antes de fechar a atual. `prohibit-password` deixa o root entrar só com chave. Se preferir um usuário próprio (ex.: `deploy`, no grupo `docker` para o `pnpm db:pull-prod`), troque para `PermitRootLogin no` depois de testar o acesso com ele.
+`prohibit-password` deixa o root entrar só com chave. Se preferir um usuário próprio (ex.: `deploy`, no grupo `docker` para o `pnpm db:pull-prod`), troque para `PermitRootLogin no` depois de testar o acesso com ele, repetindo os passos 3 e 4.
 
 ### 5.2 Firewall: só 22, 80 e 443
 
@@ -150,13 +170,49 @@ sudo ufw allow 443/tcp
 sudo ufw enable
 ```
 
-**Atenção:** portas publicadas pelo Docker passam por fora do `ufw`. Por isso a regra principal é **não publicar portas**: Postgres sem *Expose*, API sem *Ports* nem domínio. Confira na VPS:
+**Atenção:** portas publicadas pelo Docker passam por fora do `ufw`. Por isso a regra principal é **não publicar portas**: Postgres sem *Expose*, API sem *Ports* nem domínio.
+
+#### Conferir que API e Postgres não estão publicados
+
+O Easypanel roda cada serviço como serviço do Docker Swarm. Na VPS:
 
 ```sh
-docker service ls --format '{{.Name}}  {{.Ports}}'   # só o Traefik (80/443) e o painel do Easypanel
+docker service ls --format '{{.Name}}  {{.Ports}}'                      # só o Traefik (80/443) e o painel (3000)
+docker service inspect <projeto>_api      --format '{{json .Endpoint.Ports}}'   # null ou []
+docker service inspect <projeto>_postgres --format '{{json .Endpoint.Ports}}'   # null ou []
 ```
 
-O **painel do Easypanel** escuta na porta 3000 da VPS. Para protegê-lo: dê a ele um domínio com HTTPS (configurações do Easypanel), ligue os **dois fatores** na sua conta e use senha forte (quem entra no painel vê as variáveis e o banco). Para fechar a 3000 de fora, use o firewall do provedor, se houver, ou uma regra na cadeia `DOCKER-USER` do iptables; confira depois com `nc` de fora da VPS (§6.5).
+Qualquer coisa diferente de `null`/`[]` nas duas últimas linhas é porta publicada: tire o *Expose* (Postgres) ou a porta (API) no Easypanel e faça *Deploy*. Esta é a verificação de que a API não está exposta; o `nc` na 3000 **não** testa a API, porque a 3000 da VPS é do painel do Easypanel.
+
+#### Fechar o painel do Easypanel (porta 3000), nesta ordem
+
+O painel escuta na porta 3000 da VPS, publicado pelo Docker (o `ufw` não o bloqueia). Quem entra no painel vê as variáveis e o banco. Siga a ordem, para não ficar trancado do lado de fora:
+
+1. **Conta:** senha forte e **dois fatores** ligados na sua conta do Easypanel.
+2. **Domínio do painel:** nas configurações do Easypanel, dê ao painel um domínio próprio com HTTPS (ex.: `painel.oappvega.com.br`, com registro A para `<ip-da-vps>`). **Abra o painel por esse domínio e faça login** antes de seguir. Daqui em diante, use só ele.
+3. **Bloquear a 3000 de fora:**
+   - **Preferido: firewall do provedor** (no painel da hospedagem, fora da VPS): libere só 22, 80 e 443 de entrada e bloqueie o resto, incluindo a 3000. Não depende do Docker nem do iptables e sobrevive a reinícios e atualizações.
+   - **Sem firewall no provedor:** regra na cadeia `DOCKER-USER`, que o Docker consulta antes das próprias regras. Descubra a interface pública (`ip route show default`, o nome depois de `dev`, ex.: `eth0`) e rode:
+     ```sh
+     sudo iptables -I DOCKER-USER -i <interface> -p tcp -m conntrack --ctorigdstport 3000 -j DROP
+     sudo apt install -y iptables-persistent      # na instalação, responda "Yes" para salvar as regras atuais
+     sudo netfilter-persistent save               # salve de novo depois de qualquer mudança
+     ```
+     **Teste antes de confiar:** confira com o `nc` abaixo, reinicie a VPS (`sudo reboot`) e confira de novo. Se a 3000 voltar a responder depois do reinício, a regra não persistiu; use o firewall do provedor.
+4. **Conferir de fora da VPS** (do seu computador):
+   ```sh
+   nc -zv -w 5 <ip-da-vps> 3000      # tem de falhar (timeout ou recusado)
+   ```
+   e o painel continua abrindo pelo domínio do passo 2.
+
+**Se ficar trancado fora do painel** (domínio do painel quebrado e 3000 fechada), o SSH continua funcionando. Abra um túnel e use o painel pelo seu computador:
+
+```sh
+ssh -L 3000:localhost:3000 <usuário>@<ip-da-vps>
+# no navegador: http://localhost:3000
+```
+
+Corrija o domínio do painel por lá. Em último caso, desfaça o bloqueio: no firewall do provedor, ou na VPS com `sudo iptables -D DOCKER-USER -i <interface> -p tcp -m conntrack --ctorigdstport 3000 -j DROP && sudo netfilter-persistent save`.
 
 ### 5.3 Atualizações de segurança automáticas
 
@@ -201,7 +257,7 @@ No Easypanel, serviço API → *Console* (a pasta já é `/app/apps/api`):
 node dist/cli.js user:create --email <e-mail do dono> --name "<nome do dono>"
 ```
 
-A senha é pedida no terminal, com máscara (mínimo 8 caracteres). Para passar a senha pela entrada padrão sem deixá-la no histórico do shell:
+A senha é pedida no terminal, com máscara (mínimo 8 caracteres). Para passar a senha pela entrada padrão sem deixá-la no histórico do shell, rode **no `bash`** (o `sh` da imagem é o `dash`, que não tem `read -s`; digite `bash` antes):
 
 ```sh
 read -rs VEGA_PW && printf '%s' "$VEGA_PW" | node dist/cli.js user:create --email <e-mail> --name "<nome>" --password-stdin; unset VEGA_PW
@@ -217,8 +273,10 @@ curl -sI https://oappvega.com.br | head -n 3                     # 301/308 para 
 curl -sI https://www.oappvega.com.br                             # cabeçalhos de segurança
 curl -s -o /dev/null -w '%{http_code}\n' https://www.oappvega.com.br/api/v1/me   # 401
 nc -zv -w 5 <ip-da-vps> 5432                                     # de fora da VPS: tem de falhar
-nc -zv -w 5 <ip-da-vps> 3000                                     # de fora da VPS: tem de falhar (§5.2)
+nc -zv -w 5 <ip-da-vps> 3000                                     # de fora da VPS: tem de falhar (painel fechado, §5.2)
 ```
+
+Na VPS, a verificação de que a **API** não está publicada é a do §5.2 (`docker service inspect <projeto>_api --format '{{json .Endpoint.Ports}}'` → `null` ou `[]`).
 
 ## 7. Diagnóstico rápido
 
@@ -260,21 +318,21 @@ PROD_DB_SERVICE=<projeto>_postgres
 
 O usuário do SSH precisa poder rodar `docker` na VPS.
 
-### 8.2 Antes de um deploy com migração
+### 8.2 Antes de um deploy
 
-Para saber se o deploy traz migração:
-
-```sh
-git fetch origin && git diff --name-only origin/production..HEAD -- apps/api/prisma/migrations
-```
-
-Se aparecer alguma coisa:
+**Rode `pnpm db:pull-prod` antes de todo deploy** (é barato). Antes de um deploy com migração nova, é **obrigatório**.
 
 ```sh
 pnpm db:pull-prod
 ```
 
-O script roda o `pg_dump` **dentro da VPS** (via SSH, no container do Postgres; a porta nunca é exposta), no formato custom, e grava `backups/vega-prod-<data-hora>.dump` (pasta fora do git, arquivo só legível por você). Se falhar no meio, nenhum arquivo parcial fica. Produção só é lida. Confira o tamanho impresso e só então faça o deploy.
+Para saber se o deploy traz migração, compare `production` com o branch do PR (não com o `HEAD`, que pode ser outro branch):
+
+```sh
+git fetch origin && git diff --name-only origin/production...origin/<branch-do-pr> -- apps/api/prisma/migrations
+```
+
+O script roda o `pg_dump` **dentro da VPS** (via SSH, no container do Postgres; a porta nunca é exposta), no formato custom, e grava `backups/vega-prod-<data-hora>.dump` (pasta fora do git, arquivo só legível por você). Se falhar no meio, nenhum arquivo parcial fica. Produção só é lida. Confira o tamanho impresso e só então faça o deploy. Para ver o que a cópia tem sem mexer no banco local: `pg_restore -l backups/vega-prod-<data-hora>.dump | grep 'TABLE DATA'` (precisa do `pg_restore` 17 instalado; ou use o §8.3).
 
 ### 8.3 Usar a cópia localmente
 
@@ -295,7 +353,7 @@ Substitui **só** o banco local `vega` do serviço `postgres` do `compose.yaml` 
    ```
 4. Na VPS:
    ```sh
-   c=$(docker ps -q -f name=<projeto>_postgres. -f status=running | head -n1)
+   c=$(docker ps -q -f label=com.docker.swarm.service.name=<projeto>_postgres -f status=running | head -n1)
    docker exec "$c" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
      -c 'DROP DATABASE IF EXISTS vega WITH (FORCE);' \
      -c 'CREATE DATABASE vega OWNER vega_app;'
@@ -315,6 +373,18 @@ Substitui **só** o banco local `vega` do serviço `postgres` do `compose.yaml` 
   git push origin api-v1.1.0
   ```
 - Só ganha tag o pacote que mudou de versão.
+
+## Diferenças em relação ao plano (Task 29)
+
+O plano (`docs/`, fora do git) foi escrito antes deste runbook. Nestes pontos, **vale o runbook**:
+
+1. **Step 4, senha do `vega_app`:** `openssl rand -hex 32`, não `-base64 32` (o base64 pode ter `/`, `+` e `=`, que quebram a `DATABASE_URL`). E a senha entra por `\password vega_app`, não inline no `CREATE ROLE` (§3).
+2. **Step 7, SSH:** o arquivo é `/etc/ssh/sshd_config.d/00-vega.conf` (não um `99-`), com a conferência obrigatória por `sshd -T` e o teste numa segunda sessão (§5.1). "Painel do Easypanel protegido" é a sequência do §5.2: dois fatores, domínio do painel, firewall do provedor na 3000, túnel SSH para recuperar.
+3. **Step 8, logs:** a API não escreve "listening". Confira `All migrations have been successfully applied.` (ou `No pending migrations to apply.`), `TACO: 597 alimentos carregados` (só na primeira subida) e `Nest application successfully started` (§6.2).
+4. **Step 9, usuário:** o nome vai entre aspas (`--name "<nome do dono>"`); sem aspas, um nome com espaço chega cortado (§6.4).
+5. **Step 10, portas:** `nc -zv <ip> 3000` não testa a API (a 3000 é do painel do Easypanel). A API é conferida com `docker service inspect <projeto>_api --format '{{json .Endpoint.Ports}}'` (vazio); o `nc` na 3000 só confirma o painel fechado, depois do §5.2. O `nc` na 5432 continua.
+6. **Step 11.5, cópia:** o `pnpm db:pull-prod` precisa de `PROD_SSH` e `PROD_DB_SERVICE` no `.env` da raiz e de um usuário SSH que rode `docker` na VPS (§8.1). Sem `--restore-local`, ele só mostra o tamanho: para conferir os registros, use `pnpm db:pull-prod --restore-local` (substitui o banco local de desenvolvimento) ou `pg_restore -l` no arquivo (§8.2).
+7. **Spec, §11.1 item 10:** onde diz "runbook da Task 23", leia este arquivo (Task 28).
 
 ## Histórico de produção
 

@@ -176,9 +176,10 @@ trap 'rm -f "$partial"' EXIT
 
 echo "→ pg_dump na VPS ($PROD_SSH, serviço $PROD_DB_SERVICE, banco $PROD_DB_NAME)..."
 # As variáveis são expandidas aqui de propósito (já validadas acima); o \$c é da VPS.
+# O filtro pelo rótulo do Swarm casa o nome exato do serviço (o `name=` é regex sem âncora).
 # shellcheck disable=SC2029
 ssh -T "$PROD_SSH" "set -e
-  c=\$(docker ps -q -f name=${PROD_DB_SERVICE}. -f status=running | head -n1)
+  c=\$(docker ps -q -f label=com.docker.swarm.service.name=${PROD_DB_SERVICE} -f status=running | head -n1)
   if [ -z \"\$c\" ]; then echo 'Container do Postgres não encontrado na VPS (${PROD_DB_SERVICE}).' >&2; exit 1; fi
   docker exec \"\$c\" pg_dump -U '${PROD_DB_USER}' -d '${PROD_DB_NAME}' -Fc" >"$partial" ||
   die "o pg_dump falhou; nenhum arquivo foi gravado e o banco local não foi alterado."
