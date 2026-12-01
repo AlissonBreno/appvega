@@ -3,13 +3,14 @@ import { inject } from 'vitest';
 
 export const testDatabaseUrl = () => inject('databaseUrl');
 
-/** Esvazia todas as tabelas do schema public, exceto o histórico de migrações. */
-export const resetDatabase = async (prisma: PrismaClient) => {
-  const rows = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
-  `;
-  if (rows.length === 0) return;
-  const tables = rows.map(({ tablename }) => `"public"."${tablename}"`).join(', ');
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
+/**
+ * Esvazia os dados dos usuários entre testes, preservando o catálogo global (TACO):
+ * apaga as tabelas filhas, os alimentos com dono e, por fim, os usuários.
+ */
+export const resetDb = async (prisma: PrismaClient) => {
+  await prisma.$executeRawUnsafe(
+    'TRUNCATE TABLE entries, batches, favorites, meals, goals, weights, refresh_tokens',
+  );
+  await prisma.$executeRawUnsafe('DELETE FROM foods WHERE owner_id IS NOT NULL');
+  await prisma.$executeRawUnsafe('DELETE FROM users');
 };

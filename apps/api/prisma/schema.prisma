@@ -7,3 +7,201 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// Convenções:
+// - IDs uuid v7 gerados na aplicação (newId()), sem default no banco.
+// - Campos de tipo/estado (sex, activity_level, theme, source) são texto validado no domínio.
+// - SQL manual na migração init (não declarável aqui): extensões citext/unaccent/pg_trgm,
+//   função public.immutable_unaccent, índice GIN trigram de foods.name e índice único
+//   parcial de meals (user_id, lower(name)) where archived_at is null.
+// - Referências do diário (refeição, lote, alimento) usam NO ACTION: o histórico nunca é
+//   apagado em cascata; só a exclusão do usuário leva os dados dele junto.
+
+// ---------- account ----------
+
+model User {
+  id            String    @id @db.Uuid
+  email         String    @unique @db.Citext
+  passwordHash  String    @map("password_hash")
+  name          String
+  sex           String?
+  birthDate     DateTime? @map("birth_date") @db.Date
+  heightCm      Int?      @map("height_cm")
+  activityLevel String?   @map("activity_level")
+  theme         String    @default("system")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  refreshTokens RefreshToken[]
+  weights       Weight[]
+  goals         Goal[]
+  foods         Food[]
+  favorites     Favorite[]
+  meals         Meal[]
+  batches       Batch[]
+  entries       Entry[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  familyId   String    @map("family_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedBy String?   @map("replaced_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model Weight {
+  userId    String   @map("user_id") @db.Uuid
+  date      DateTime @db.Date
+  weightKg  Decimal  @map("weight_kg") @db.Decimal(5, 2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, date])
+  @@map("weights")
+}
+
+model Goal {
+  id            String   @id @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  kcal          Int
+  carbG         Decimal  @map("carb_g") @db.Decimal(6, 1)
+  proteinG      Decimal  @map("protein_g") @db.Decimal(6, 1)
+  fatG          Decimal  @map("fat_g") @db.Decimal(6, 1)
+  source        String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, effectiveFrom])
+  @@map("goals")
+}
+
+// ---------- catalog ----------
+
+model Food {
+  id         String    @id @db.Uuid
+  ownerId    String?   @map("owner_id") @db.Uuid
+  source     String
+  externalId String?   @map("external_id")
+  category   String?
+  name       String
+  emoji      String
+  kcal       Decimal   @db.Decimal(6, 1)
+  carbG      Decimal   @map("carb_g") @db.Decimal(6, 1)
+  proteinG   Decimal   @map("protein_g") @db.Decimal(6, 1)
+  fatG       Decimal   @map("fat_g") @db.Decimal(6, 1)
+  fiberG     Decimal?  @map("fiber_g") @db.Decimal(6, 1)
+  nutrients  Json      @default("{}")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner     User?      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  favorites Favorite[]
+  entries   Entry[]
+
+  @@unique([source, externalId])
+  @@index([ownerId])
+  @@map("foods")
+}
+
+model Favorite {
+  userId    String   @map("user_id") @db.Uuid
+  foodId    String   @map("food_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  food Food @relation(fields: [foodId], references: [id], onDelete: Cascade)
+
+  @@id([userId, foodId])
+  @@map("favorites")
+}
+
+// ---------- diary ----------
+
+model Meal {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  name       String
+  emoji      String
+  position   Int
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  batches Batch[]
+  entries Entry[]
+
+  @@map("meals")
+}
+
+model Batch {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  mealId    String   @map("meal_id") @db.Uuid
+  date      DateTime @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meal    Meal    @relation(fields: [mealId], references: [id], onDelete: NoAction)
+  entries Entry[]
+
+  @@index([userId])
+  @@index([mealId])
+  @@map("batches")
+}
+
+model Entry {
+  id             String   @id @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  mealId         String   @map("meal_id") @db.Uuid
+  batchId        String   @map("batch_id") @db.Uuid
+  foodId         String   @map("food_id") @db.Uuid
+  date           DateTime @db.Date
+  grams          Decimal  @db.Decimal(6, 1)
+  // snapshot do alimento (por 100 g) no momento do registro
+  foodName       String   @map("food_name")
+  foodEmoji      String   @map("food_emoji")
+  per100Kcal     Decimal  @map("per100_kcal") @db.Decimal(6, 1)
+  per100CarbG    Decimal  @map("per100_carb_g") @db.Decimal(6, 1)
+  per100ProteinG Decimal  @map("per100_protein_g") @db.Decimal(6, 1)
+  per100FatG     Decimal  @map("per100_fat_g") @db.Decimal(6, 1)
+  // porção
+  kcal           Decimal  @db.Decimal(6, 1)
+  carbG          Decimal  @map("carb_g") @db.Decimal(6, 1)
+  proteinG       Decimal  @map("protein_g") @db.Decimal(6, 1)
+  fatG           Decimal  @map("fat_g") @db.Decimal(6, 1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meal  Meal  @relation(fields: [mealId], references: [id], onDelete: NoAction)
+  batch Batch @relation(fields: [batchId], references: [id], onDelete: NoAction)
+  food  Food  @relation(fields: [foodId], references: [id], onDelete: NoAction)
+
+  @@index([userId, date])
+  @@index([mealId])
+  @@index([batchId])
+  @@index([foodId])
+  @@map("entries")
+}
