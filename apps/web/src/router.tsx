@@ -1,0 +1,36 @@
+import { createBrowserRouter, type RouteObject } from 'react-router';
+import { RootLayout } from '~/components/layout/root-layout';
+import { ShellLayout } from '~/components/layout/shell-layout';
+
+/** Cada módulo exporta `Component`; as tasks 18 a 24 trocam o conteúdo, não este arquivo. */
+export const routes: RouteObject[] = [
+  {
+    Component: RootLayout,
+    children: [
+      { path: 'login', lazy: () => import('./pages/login/login-page') },
+      {
+        Component: ShellLayout,
+        children: [
+          { index: true, lazy: () => import('./pages/home/home-page') },
+          { path: 'perfil', lazy: () => import('./pages/profile/profile-page') },
+          { path: 'perfil/refeicoes', lazy: () => import('./pages/profile/meals/my-meals-page') },
+        ],
+      },
+      {
+        path: 'refeicao/:mealId',
+        lazy: () => import('./pages/meal-flow/meal-flow-layout'),
+        children: [
+          { path: 'buscar', lazy: () => import('./pages/meal-flow/search-page') },
+          { path: 'alimento/:foodId', lazy: () => import('./pages/meal-flow/portion-page') },
+          { path: 'lote', lazy: () => import('./pages/meal-flow/batch-page') },
+          { path: 'novo-alimento', lazy: () => import('./pages/foods/food-form-page') },
+        ],
+      },
+      { path: 'registro/:entryId', lazy: () => import('./pages/entry/edit-entry-page') },
+      { path: 'alimentos/novo', lazy: () => import('./pages/foods/food-form-page') },
+      { path: 'alimentos/:id', lazy: () => import('./pages/foods/food-form-page') },
+    ],
+  },
+];
+
+export const createAppRouter = () => createBrowserRouter(routes);

@@ -39,3 +39,16 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Orçamento de JS inicial: o entry (dist/assets/index-*.js) e seus imports estáticos.
+      - run: pnpm --filter @vega/web build
+      - run: pnpm --filter @vega/web size

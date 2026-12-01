@@ -1,0 +1,8 @@
+[
+  {
+    "name": "JS inicial (entry + imports estáticos, gzip)",
+    "path": "dist/assets/index-*.js",
+    "limit": "200 KB",
+    "gzip": true
+  }
+]

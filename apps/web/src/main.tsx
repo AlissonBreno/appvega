@@ -3,9 +3,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from '~/components/ui/shadcn/toast';
 import { ThemeProvider } from '~/theme/theme-provider';
-import { App } from './app';
+import { RouterProvider } from 'react-router';
+import { createAppRouter } from './router';
 import './styles/globals.css';
 
+// Chunk lazy que falha após um deploy novo: recarrega para pegar os arquivos atuais.
+window.addEventListener('vite:preloadError', () => window.location.reload());
+
+const router = createAppRouter();
 const root = document.getElementById('root');
 if (!root) throw new Error('Elemento #root não encontrado');
 
@@ -15,7 +20,7 @@ createRoot(root).render(
     <CSPProvider disableStyleElements>
       <ThemeProvider>
         <Toaster>
-          <App />
+          <RouterProvider router={router} />
         </Toaster>
       </ThemeProvider>
     </CSPProvider>
