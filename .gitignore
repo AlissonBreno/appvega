@@ -22,3 +22,6 @@ backups/
 .cursor/
 docs/
 .superpowers/
+
+# Worktrees de agentes (Claude Code)
+.claude/worktrees/

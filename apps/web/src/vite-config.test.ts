@@ -29,6 +29,26 @@ const apiProxyTarget = (): string => {
   }).trim();
 };
 
+const devServer = (): { port: number; strictPort: boolean } => {
+  const script = `
+    import { resolveConfig } from 'vite';
+    const config = await resolveConfig({ mode: '${MODE}', logLevel: 'silent' }, 'serve');
+    console.log(JSON.stringify({ port: config.server.port, strictPort: config.server.strictPort }));
+  `;
+  return JSON.parse(
+    execFileSync('node', ['--input-type=module', '-e', script], {
+      cwd: webRoot,
+      encoding: 'utf8',
+    }),
+  ) as { port: number; strictPort: boolean };
+};
+
+describe('servidor de dev do Vite', () => {
+  it('fixa a porta 5173 e falha se ela estiver ocupada (APP_ORIGIN depende dela)', () => {
+    expect(devServer()).toEqual({ port: 5173, strictPort: true });
+  }, 30_000);
+});
+
 describe('proxy /api do Vite', () => {
   afterEach(() => {
     rmSync(envFile, { force: true });

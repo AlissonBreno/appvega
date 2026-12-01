@@ -42,7 +42,8 @@ dados locais**.
 
 ```sh
 pnpm stack   # http://localhost:8080 (WEB_PORT)
-docker compose exec -T api node dist/cli.js user:create --email voce@exemplo.com --name "Seu nome" --password-stdin <<< 'sua-senha'
+docker compose exec -T api node dist/cli.js user:create --email voce@exemplo.com --name "Seu nome" --password-stdin
+# digite a senha, Enter e Ctrl+D (assim ela não fica no histórico do shell)
 ```
 
 ### b) Desenvolvimento, com hot reload
@@ -50,10 +51,19 @@ docker compose exec -T api node dist/cli.js user:create --email voce@exemplo.com
 ```sh
 pnpm db:up   # só o Postgres, em 127.0.0.1:5432
 pnpm dev     # API (porta 3000, aplica as migrações e recarrega) + web (Vite, http://localhost:5173)
-pnpm --filter @vega/api user:create --email voce@exemplo.com --name "Seu nome" --password-stdin <<< 'sua-senha'
+pnpm --filter @vega/api user:create --email voce@exemplo.com --name "Seu nome" --password-stdin
+# digite a senha, Enter e Ctrl+D (assim ela não fica no histórico do shell)
 ```
 
 Abra http://localhost:5173: o Vite encaminha `/api` para a API (`VITE_API_PROXY_TARGET`). Na
 primeira subida a API carrega a tabela TACO sozinha. No `user:create`, os argumentos vão direto,
 sem `--` (o pnpm repassaria o `--` para a CLI). Sem `--password-stdin`, a senha é pedida no
-terminal.
+terminal. Para ler de um script sem deixar a senha no histórico, use `read -s -r SENHA` e
+`<<< "$SENHA"`.
+
+Notas do modo dev:
+
+- Rodar o `user:create` com o `pnpm dev` ligado recompila o `dist` da API e pode reiniciá-la uma vez.
+- Mudanças em `packages/domain` exigem reiniciar o `pnpm dev` (a web lê o código-fonte, a API não).
+- A porta 5173 é fixa (o `APP_ORIGIN` depende dela). Se estiver ocupada, o Vite para com erro:
+  libere a porta e suba de novo.

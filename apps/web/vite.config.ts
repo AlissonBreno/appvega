@@ -79,7 +79,9 @@ export default defineConfig(({ mode }) => {
       conditions: ['@vega/source', 'module', 'browser', 'development|production'],
       alias: { '~': fileURLToPath(new URL('./src', import.meta.url)) },
     },
-    server: { proxy },
+    // Porta fixa: o APP_ORIGIN da API tem de ser a origem do Vite; sem strictPort ele cairia
+    // para 5174 em silêncio e refresh/logout dariam 403.
+    server: { port: 5173, strictPort: true, proxy },
     preview: { proxy },
     build: {
       target: ['es2022', 'safari16.4', 'chrome120', 'firefox120', 'edge120'],
