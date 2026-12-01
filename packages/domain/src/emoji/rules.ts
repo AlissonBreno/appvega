@@ -1,0 +1,30 @@
+export interface EmojiRule {
+  /** Palavra-chave já normalizada (minúsculas, sem acento). */
+  keyword: string;
+  emoji: string;
+}
+
+export const EMOJI_RULES: readonly EmojiRule[] = [
+  { keyword: 'arroz', emoji: '🍚' },
+  { keyword: 'feijao', emoji: '🫘' },
+  { keyword: 'frango', emoji: '🍗' },
+  { keyword: 'ovo', emoji: '🥚' },
+  { keyword: 'banana', emoji: '🍌' },
+  { keyword: 'maca', emoji: '🍎' },
+  { keyword: 'pao de queijo', emoji: '🧀' },
+  { keyword: 'pao', emoji: '🍞' },
+  { keyword: 'queijo', emoji: '🧀' },
+  { keyword: 'leite', emoji: '🥛' },
+  { keyword: 'cafe', emoji: '☕' },
+  { keyword: 'batata', emoji: '🥔' },
+  { keyword: 'peixe', emoji: '🐟' },
+  { keyword: 'salmao', emoji: '🐟' },
+  { keyword: 'macarrao', emoji: '🍝' },
+  { keyword: 'tomate', emoji: '🍅' },
+  { keyword: 'cenoura', emoji: '🥕' },
+  { keyword: 'laranja', emoji: '🍊' },
+  { keyword: 'carne', emoji: '🥩' },
+  { keyword: 'chocolate', emoji: '🍫' },
+  { keyword: 'cerveja', emoji: '🍺' },
+  { keyword: 'pizza', emoji: '🍕' },
+];

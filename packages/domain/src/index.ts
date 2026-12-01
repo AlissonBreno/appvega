@@ -6,3 +6,8 @@ export * from './totals.js';
 export * from './goals.js';
 export * from './plausibility.js';
 export * from './meals.js';
+export * from './emoji/normalize.js';
+export * from './emoji/allowed.js';
+export * from './emoji/categories.js';
+export * from './emoji/rules.js';
+export * from './emoji/resolve.js';

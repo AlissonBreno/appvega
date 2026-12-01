@@ -19,10 +19,12 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "unicode-emoji-json": "^0.9.0",
     "uuidv7": "^1",
     "zod": "^4"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "@vega/config": "workspace:*",
     "eslint": "^9",
     "typescript": "^5.8",
