@@ -59,9 +59,20 @@ const SESSION_PATHS = new Set(['/auth/login', '/auth/refresh', '/auth/logout']);
 /** Token de acesso: só na memória desta aba, nunca em storage (spec §8 e §11.1). */
 let accessToken: string | null = null;
 
+/**
+ * Geração da sessão: muda a cada `setAccessToken` (login, logout) e quando a sessão expira.
+ * Um refresh iniciado numa geração anterior é descartado: não devolve à memória um token depois
+ * de um logout, nem troca o token de um login feito enquanto ele estava em andamento.
+ */
+let generation = 0;
+
 export function setAccessToken(token: string | null): void {
+  generation++;
   accessToken = token;
 }
+
+/** Geração atual da sessão (ver `setAccessToken`). */
+export const getSessionGeneration = (): number => generation;
 
 const sessionExpiredListeners = new Set<() => void>();
 
@@ -74,8 +85,25 @@ export function onSessionExpired(listener: () => void): () => void {
 }
 
 function expireSession(): void {
-  accessToken = null;
+  setAccessToken(null);
   for (const listener of sessionExpiredListeners) listener();
+}
+
+/**
+ * Sinal que aborta depois de `ms` (com `TimeoutError`, que o `apiFetch` trata como falta de rede)
+ * ou quando `signal` abortar. Sem `AbortSignal.any` (Safari < 17.4), combina à mão.
+ */
+export function withTimeout(ms: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  if (!signal) return timeout;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
+  const controller = new AbortController();
+  const forward = (source: AbortSignal) => () => controller.abort(source.reason);
+  for (const source of [signal, timeout]) {
+    if (source.aborted) controller.abort(source.reason);
+    else source.addEventListener('abort', forward(source), { once: true });
+  }
+  return controller.signal;
 }
 
 let refreshing: Promise<void> | null = null;
@@ -83,16 +111,30 @@ let refreshing: Promise<void> | null = null;
 /**
  * Renova o token de acesso pelo cookie de refresh. Uma só renovação em andamento por aba: quem
  * chama durante uma renovação recebe a mesma promise (o servidor gira o refresh token a cada uso).
- * Lança `ApiRequestError` (401: sem sessão) ou `NetworkError`.
+ * O `signal` (por exemplo, um tempo limite) vale para a renovação que esta chamada iniciar.
+ * Lança `ApiRequestError` (401: sem sessão, ou sessão trocada durante a renovação) ou
+ * `NetworkError`.
  */
-export function refreshOnce(): Promise<void> {
-  refreshing ??= request<{ accessToken: string }>('/auth/refresh', { method: 'POST' }, null)
-    .then((body) => setAccessToken(body.accessToken))
+export function refreshOnce(signal?: AbortSignal): Promise<void> {
+  if (refreshing) return refreshing;
+  const startedAt = generation;
+  refreshing = request<{ accessToken: string }>('/auth/refresh', { method: 'POST', signal }, null)
+    .then((body) => {
+      // Logout ou login durante a renovação: o token novo não vale mais para esta aba.
+      if (generation !== startedAt) {
+        throw new ApiRequestError(401, 'UNAUTHORIZED', 'Sessão encerrada durante a renovação');
+      }
+      accessToken = body.accessToken;
+    })
     .finally(() => {
       refreshing = null;
     });
   return refreshing;
 }
+
+// Pelo nome, e não por `instanceof DOMException`: o erro pode vir de outro realm (ex.: jsdom).
+const isTimeout = (reason: unknown): boolean =>
+  typeof reason === 'object' && reason !== null && 'name' in reason && reason.name === 'TimeoutError';
 
 async function request<T>(path: string, init: ApiInit, token: string | null): Promise<T> {
   const { json, headers: initHeaders, ...rest } = init;
@@ -114,6 +156,10 @@ async function request<T>(path: string, init: ApiInit, token: string | null): Pr
       credentials: 'same-origin',
     });
   } catch (error) {
+    // Tempo esgotado conta como falta de rede; um cancelamento é relançado como veio.
+    if (isTimeout(error) || (init.signal?.aborted && isTimeout(init.signal.reason))) {
+      throw new NetworkError({ cause: error });
+    }
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     if (init.signal?.aborted) throw error;
     throw new NetworkError({ cause: error });

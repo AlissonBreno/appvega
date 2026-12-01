@@ -1,7 +1,14 @@
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '~/test/query';
 import { server } from '~/test/server';
-import { apiFetch, ApiRequestError, onSessionExpired, setAccessToken } from './client';
+import {
+  apiFetch,
+  ApiRequestError,
+  NetworkError,
+  onSessionExpired,
+  setAccessToken,
+} from './client';
 
 const unauthorized = () =>
   HttpResponse.json(
@@ -100,5 +107,44 @@ describe('apiFetch com sessão', () => {
       status: 401,
     });
     expect(refreshes()).toBe(0);
+  });
+
+  it('um refresh que termina depois do logout não devolve o token à memória', async () => {
+    const seen = meAcceptingOnly('novo');
+    const gate = deferred();
+    let refreshes = 0;
+    server.use(
+      http.post('*/api/v1/auth/refresh', async () => {
+        refreshes++;
+        await gate.promise;
+        return HttpResponse.json({ accessToken: 'novo' });
+      }),
+    );
+    const pings: (string | null)[] = [];
+    server.use(
+      http.get('*/api/v1/ping', ({ request }) => {
+        pings.push(request.headers.get('Authorization'));
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    setAccessToken('velho');
+
+    const pending = apiFetch('/me').catch((e: unknown) => e);
+    await vi.waitFor(() => expect(refreshes).toBe(1));
+    setAccessToken(null); // logout enquanto o refresh está em andamento
+    gate.resolve();
+
+    expect(await pending).toMatchObject({ status: 401 });
+    expect(seen).not.toContain('Bearer novo');
+    await apiFetch('/ping');
+    expect(pings).toEqual([null]);
+  });
+
+  it('um tempo esgotado (TimeoutError) vira NetworkError', async () => {
+    server.use(http.get('*/api/v1/lento', () => new Promise<Response>(() => {})));
+    const error = await apiFetch('/lento', { signal: AbortSignal.timeout(30) }).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(NetworkError);
   });
 });

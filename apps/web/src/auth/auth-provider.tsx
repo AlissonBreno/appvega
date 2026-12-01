@@ -2,17 +2,23 @@ import { useIsRestoring, useQuery, useQueryClient, type QueryClient } from '@tan
 import type { LoginBody, LoginResponse, Me } from '@vega/domain';
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { flushSync } from 'react-dom';
 import {
   apiFetch,
   ApiRequestError,
+  getSessionGeneration,
   onSessionExpired,
   refreshOnce,
   setAccessToken,
+  withTimeout,
 } from '~/api/client';
 import { meQuery } from '~/api/me';
 import { clearLocalData, rememberUser } from '~/query/clear-local-data';
 import { useTheme } from '~/theme/use-theme';
 import { AuthContext, type AuthStatus } from './use-auth';
+
+/** Tempo máximo do refresh e do `/me` na abertura: depois disso, conta como sem rede. */
+export const STARTUP_TIMEOUT_MS = 10_000;
 
 type Bootstrap = { status: 'authenticated'; me?: Me } | { status: 'anonymous' };
 
@@ -21,12 +27,14 @@ type Bootstrap = { status: 'authenticated'; me?: Me } | { status: 'anonymous' };
  * Sem resposta do servidor (rede ou erro dele), um usuário no cache restaurado abre o app em modo
  * só leitura; um 401 (sem sessão) ou um cache vazio leva ao login.
  */
-async function bootstrap(client: QueryClient): Promise<Bootstrap> {
+async function bootstrap(client: QueryClient, timeoutMs: number): Promise<Bootstrap> {
+  const startedAt = getSessionGeneration();
   try {
-    await refreshOnce();
+    await refreshOnce(withTimeout(timeoutMs));
     // 'always': com o navegador "offline" o TanStack pausaria a busca e a abertura não terminaria.
     const me = await client.fetchQuery({
       ...meQuery,
+      queryFn: ({ signal }) => apiFetch<Me>('/me', { signal: withTimeout(timeoutMs, signal) }),
       staleTime: 0,
       retry: false,
       networkMode: 'always',
@@ -34,7 +42,8 @@ async function bootstrap(client: QueryClient): Promise<Bootstrap> {
     return { status: 'authenticated', me };
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 401) {
-      setAccessToken(null);
+      // Só limpa o token se nada mudou desde o início (um login concorrente prevalece).
+      if (getSessionGeneration() === startedAt) setAccessToken(null);
       return { status: 'anonymous' };
     }
     const cached = client.getQueryData(meQuery.queryKey);
@@ -46,7 +55,14 @@ async function bootstrap(client: QueryClient): Promise<Bootstrap> {
  * Sessão do app (spec §8): o token fica só na memória (`apiFetch`), o refresh vai pelo cookie.
  * Fica dentro da rota raiz, para poder navegar no logout.
  */
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({
+  children,
+  startupTimeoutMs = STARTUP_TIMEOUT_MS,
+}: {
+  children: ReactNode;
+  /** Só para testes: o padrão é `STARTUP_TIMEOUT_MS`. */
+  startupTimeoutMs?: number;
+}) {
   const client = useQueryClient();
   const isRestoring = useIsRestoring();
   const navigate = useNavigate();
@@ -65,15 +81,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // O cache do IndexedDB precisa estar restaurado para saber se há um usuário salvo.
     if (isRestoring) return;
     let active = true;
-    void bootstrap(client).then((result) => {
+    void bootstrap(client, startupTimeoutMs).then((result) => {
       if (active) finishBootstrap(result);
     });
     return () => {
       active = false;
     };
-  }, [isRestoring, client]);
+  }, [isRestoring, client, startupTimeoutMs]);
 
-  useEffect(() => onSessionExpired(() => setStatus('anonymous')), []);
+  // Durante o logout, o próprio logout decide quando ir para o login.
+  useEffect(
+    () => onSessionExpired(() => setStatus((s) => (s === 'signing-out' ? s : 'anonymous'))),
+    [],
+  );
 
   const login = async (body: LoginBody) => {
     const { accessToken, user } = await apiFetch<LoginResponse>('/auth/login', {
@@ -95,9 +115,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Sem rede (ou sessão já encerrada no servidor): sai deste aparelho mesmo assim.
     }
     setAccessToken(null);
-    // As telas protegidas saem antes de o cache ser apagado, para não buscarem de novo.
-    setStatus('anonymous');
+    // As telas protegidas saem já (sem ir para o login), para não buscarem de novo durante a limpeza;
+    // o login só aparece depois de o cache e o IndexedDB serem apagados.
+    flushSync(() => setStatus('signing-out'));
     await clearLocalData(client);
+    setStatus('anonymous');
     await navigate('/login', { replace: true });
   };
 

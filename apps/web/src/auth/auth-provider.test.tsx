@@ -3,9 +3,10 @@ import { PersistQueryClientProvider, type Persister } from '@tanstack/react-quer
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, Outlet, RouterProvider, type RouteObject } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { apiFetch } from '~/api/client';
 import { queryKeys } from '~/query/keys';
-import { CACHE_SCHEMA_VERSION, persistOptions } from '~/query/persist';
+import { CACHE_SCHEMA_VERSION, persister as appPersister, persistOptions } from '~/query/persist';
 import { createQueryClient } from '~/query/query-client';
 import { DATE, day, me } from '~/test/fixtures';
 import { deferred } from '~/test/query';
@@ -158,5 +159,138 @@ describe('AuthProvider', () => {
     expect(await screen.findByRole('heading', { name: 'Tela de login' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/login');
     expect(client.getQueryData(queryKeys.me())).toBeUndefined();
+  });
+
+  it('logout só mostra o login depois de apagar os dados locais', async () => {
+    const { router } = renderWithSession('/', { routes: testRoutes });
+    server.use(http.post('*/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })));
+    expect(await screen.findByRole('heading', { name: 'Área protegida' })).toBeTruthy();
+    const gate = deferred();
+    const removeClient = vi.spyOn(appPersister, 'removeClient').mockImplementation(async () => {
+      await gate.promise;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sair' }));
+
+    await waitFor(() => expect(removeClient).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByRole('heading', { name: 'Tela de login' })).toBeNull();
+    expect(router.state.location.pathname).toBe('/');
+
+    act(() => gate.resolve());
+    expect(await screen.findByRole('heading', { name: 'Tela de login' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
+  it('um login feito durante a abertura não perde o token quando o refresh responde 401', async () => {
+    const gate = deferred();
+    server.use(
+      http.post('*/api/v1/auth/refresh', async () => {
+        await gate.promise;
+        return HttpResponse.json(
+          { error: { code: 'UNAUTHORIZED', message: 'Sessão inválida' } },
+          { status: 401 },
+        );
+      }),
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json({ accessToken: 'token-do-login', user: me }),
+      ),
+    );
+    const pings: (string | null)[] = [];
+    server.use(
+      http.get('*/api/v1/ping', ({ request }) => {
+        pings.push(request.headers.get('Authorization'));
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+
+    function LoginProbe() {
+      const { status, login } = useAuth();
+      return (
+        <>
+          <p data-testid="status">{status}</p>
+          <button
+            type="button"
+            onClick={() => void login({ email: me.email, password: 'segredo123' })}
+          >
+            Entrar agora
+          </button>
+        </>
+      );
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <AuthProvider>
+              <Outlet />
+            </AuthProvider>
+          ),
+          children: [{ path: '/', element: <LoginProbe /> }],
+        },
+      ],
+      { initialEntries: ['/'] },
+    );
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={createQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar agora' }));
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'));
+    act(() => gate.resolve());
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(screen.getByTestId('status').textContent).toBe('authenticated');
+    await apiFetch('/ping');
+    expect(pings).toEqual(['Bearer token-do-login']);
+  });
+
+  describe('abertura com conexão que não responde', () => {
+    const hang = () => new Promise<Response>(() => {});
+    const renderWithTimeout = (client = createQueryClient()) => {
+      const routes: RouteObject[] = [
+        {
+          element: (
+            <AuthProvider startupTimeoutMs={50}>
+              <Outlet />
+            </AuthProvider>
+          ),
+          children: testRoutes[0]?.children ?? [],
+        },
+      ];
+      const router = createMemoryRouter(routes, { initialEntries: ['/'] });
+      render(
+        <ThemeProvider>
+          <QueryClientProvider client={client}>
+            <RouterProvider router={router} />
+          </QueryClientProvider>
+        </ThemeProvider>,
+      );
+      return router;
+    };
+
+    it('refresh sem resposta e ["me"] no cache: abre em modo só leitura', async () => {
+      server.use(http.post('*/api/v1/auth/refresh', hang));
+      const client = createQueryClient();
+      client.setQueryData(queryKeys.me(), me);
+      renderWithTimeout(client);
+      expect(await screen.findByRole('heading', { name: 'Área protegida' })).toBeTruthy();
+      expect(screen.getByTestId('status').textContent).toBe('authenticated');
+      client.clear();
+    });
+
+    it('/me sem resposta e sem cache: vai para o login', async () => {
+      server.use(
+        http.post('*/api/v1/auth/refresh', () => HttpResponse.json({ accessToken: 'token' })),
+        http.get('*/api/v1/me', hang),
+      );
+      const router = renderWithTimeout();
+      expect(await screen.findByRole('heading', { name: 'Tela de login' })).toBeTruthy();
+      expect(router.state.location.pathname).toBe('/login');
+    });
   });
 });

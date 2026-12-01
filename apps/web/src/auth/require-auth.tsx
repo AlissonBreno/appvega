@@ -9,8 +9,8 @@ export function RequireAuth() {
   const { status } = useAuth();
   const location = useLocation();
 
-  // Abertura em andamento: nada aparece até a sessão ser decidida.
-  if (status === 'loading') return null;
+  // Abertura ou logout em andamento: nada aparece até a sessão ser decidida.
+  if (status === 'loading' || status === 'signing-out') return null;
   if (status === 'anonymous') {
     const state: LoginRedirectState = { from: `${location.pathname}${location.search}` };
     return <Navigate to="/login" replace state={state} />;

@@ -4,9 +4,10 @@ import { createContext, useContext } from 'react';
 /**
  * `loading`: decidindo a sessão (cache sendo restaurado, refresh e `/me` em andamento).
  * `authenticated`: com sessão, ou aberto sem rede com o usuário no cache (só leitura).
+ * `signing-out`: logout em andamento (apagando os dados locais); nenhuma tela protegida aparece.
  * `anonymous`: sem sessão; as rotas protegidas levam ao login.
  */
-export type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
+export type AuthStatus = 'loading' | 'authenticated' | 'signing-out' | 'anonymous';
 
 export type AuthContextValue = {
   status: AuthStatus;

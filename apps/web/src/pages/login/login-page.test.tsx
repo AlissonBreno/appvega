@@ -55,8 +55,12 @@ describe('Login', () => {
   it('tem landmark main e campos com rótulo visível', async () => {
     await openLogin();
     expect(screen.getByRole('main')).toBeTruthy();
-    expect(screen.getByLabelText('E-mail').getAttribute('type')).toBe('email');
-    expect(screen.getByLabelText('Senha').getAttribute('type')).toBe('password');
+    const email = screen.getByLabelText('E-mail');
+    expect(email.getAttribute('type')).toBe('email');
+    expect(email.getAttribute('autocomplete')).toBe('username');
+    const password = screen.getByLabelText('Senha');
+    expect(password.getAttribute('type')).toBe('password');
+    expect(password.getAttribute('autocomplete')).toBe('current-password');
   });
 
   it('um 401 no /auth/login não dispara refresh e mostra "E-mail ou senha incorretos"', async () => {

@@ -42,8 +42,8 @@ export function Component() {
   });
 
   if (status === 'authenticated') return <Navigate to={redirectTarget(location.state)} replace />;
-  // Abertura em andamento: quem já tem sessão nem vê o formulário.
-  if (status === 'loading') return null;
+  // Abertura em andamento (quem já tem sessão nem vê o formulário) ou logout ainda limpando.
+  if (status === 'loading' || status === 'signing-out') return null;
 
   // Ao editar um campo depois de uma falha, a mensagem do servidor some.
   const clearServerError = () => {
@@ -67,7 +67,7 @@ export function Component() {
             <Input
               id="login-email"
               type="email"
-              autoComplete="email"
+              autoComplete="username"
               inputMode="email"
               autoCapitalize="none"
               spellCheck={false}
