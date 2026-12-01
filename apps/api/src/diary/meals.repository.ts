@@ -48,6 +48,21 @@ export class MealsRepository {
     return rows.map(toMeal);
   }
 
+  /**
+   * Refeições de um dia (§16 D1, sem vigência por data): todas as ativas mais as arquivadas
+   * que têm registros do usuário nesse dia, por `position, name`.
+   */
+  async listForDay(userId: string, date: Date): Promise<Meal[]> {
+    const rows = await this.prisma.meal.findMany({
+      where: {
+        userId,
+        OR: [{ archivedAt: null }, { entries: { some: { userId, date } } }],
+      },
+      orderBy: [{ position: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map(toMeal);
+  }
+
   findOwned(userId: string, id: string, db: Db = this.prisma) {
     return db.meal.findFirst({ where: { id, userId } });
   }

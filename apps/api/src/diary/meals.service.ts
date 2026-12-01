@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { MAX_ACTIVE_MEALS, type CreateMealBody, type Meal, type PatchMealBody } from '@vega/domain';
-import { Prisma } from '@prisma/client';
 import { ApiException } from '../common/api-exception.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import { MealsRepository } from './meals.repository.js';
 
 const nameConflict = () =>
@@ -11,15 +11,6 @@ const nameConflict = () =>
 
 const limitReached = () =>
   new ApiException('UNPROCESSABLE', `Limite de ${MAX_ACTIVE_MEALS} refeições ativas atingido`);
-
-/** Violação do índice único parcial (nome ativo por usuário, sem diferenciar caixa). */
-const isUniqueViolation = (e: unknown): boolean => {
-  if (e instanceof Prisma.PrismaClientKnownRequestError) {
-    if (e.code === 'P2002') return true;
-    if (e.code === 'P2010') return (e.meta as { code?: string } | undefined)?.code === '23505';
-  }
-  return false;
-};
 
 @Injectable()
 export class MealsService {

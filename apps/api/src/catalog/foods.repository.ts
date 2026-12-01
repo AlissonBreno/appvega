@@ -122,6 +122,17 @@ export class FoodsRepository {
     });
   }
 
+  /** Os alimentos de `ids` visíveis ao usuário e não excluídos, opcionalmente numa transação. */
+  findManyVisible(
+    userId: string,
+    ids: string[],
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<FoodRow[]> {
+    return db.food.findMany({
+      where: { id: { in: ids }, deletedAt: null, OR: [{ ownerId: null }, { ownerId: userId }] },
+    });
+  }
+
   async create(userId: string, data: FoodData): Promise<FoodRow> {
     return this.prisma.food.create({
       data: { id: newId(), ownerId: userId, source: 'user', externalId: null, ...data },
