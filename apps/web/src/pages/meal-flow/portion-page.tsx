@@ -176,12 +176,23 @@ export function Component() {
           Carregando o alimento…
         </p>
       )}
-      <Link
-        to={`/refeicao/${mealId}/buscar?d=${date}`}
-        className={buttonVariants({ variant: 'ghost', className: 'self-start' })}
-      >
-        Voltar à busca
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          to={`/refeicao/${mealId}/buscar?d=${date}`}
+          className={buttonVariants({ variant: 'ghost' })}
+        >
+          Voltar à busca
+        </Link>
+        {/* Só os alimentos próprios são editáveis (os da TACO, não). */}
+        {food?.isOwn ? (
+          <Link
+            to={`/refeicao/${mealId}/editar-alimento/${food.id}?d=${date}`}
+            className={buttonVariants({ variant: 'outline' })}
+          >
+            Editar alimento
+          </Link>
+        ) : null}
+      </div>
     </>
   );
 }

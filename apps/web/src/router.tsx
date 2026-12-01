@@ -29,6 +29,10 @@ export const routes: RouteObject[] = [
                       { path: 'alimento/:foodId', lazy: () => import('./pages/meal-flow/portion-page') },
                       { path: 'lote', lazy: () => import('./pages/meal-flow/batch-page') },
                       { path: 'novo-alimento', lazy: () => import('./pages/foods/food-form-page') },
+                      {
+                        path: 'editar-alimento/:foodId',
+                        lazy: () => import('./pages/foods/food-form-page'),
+                      },
                     ],
                   },
                 ],

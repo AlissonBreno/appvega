@@ -202,7 +202,8 @@ describe('Alimento próprio', () => {
       proteinG: 8,
       fatG: 19,
     });
-    await waitFor(() => expect(router.state.location.pathname).toBe('/perfil'));
+    // Aberto direto (sem histórico): volta para a Home.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 
   it('valor negativo bloqueia o envio, com a mensagem no próprio campo', async () => {
@@ -311,7 +312,8 @@ describe('Alimento próprio', () => {
       },
     });
     expect(calls.posts).toHaveLength(0);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/perfil'));
+    // Aberto direto (sem histórico): volta para a Home.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 
   it('excluir pede confirmação na tela: "Cancelar" mantém, "Excluir" apaga', async () => {
@@ -336,7 +338,8 @@ describe('Alimento próprio', () => {
     const again = await screen.findByRole('alertdialog', { name: 'Excluir este alimento?' });
     fireEvent.click(within(again).getByRole('button', { name: 'Excluir' }));
     await waitFor(() => expect(calls.deletes).toEqual([OWN_ID]));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/perfil'));
+    // Aberto direto (sem histórico): volta para a Home.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 
   it('alimento da TACO não abre o formulário; id inexistente mostra "não encontrado"', async () => {
@@ -351,5 +354,74 @@ describe('Alimento próprio', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Alimento não encontrado' }),
     ).toBeTruthy();
+  });
+});
+
+describe('Alimento próprio: voltar e editar a partir da porção', () => {
+  it('avulso com histórico: salvar volta para a tela anterior (navigate(-1))', async () => {
+    const calls = serve();
+    const { router } = renderWithSession('/perfil/refeicoes');
+    await act(() => router.navigate(`/alimentos/${OWN_ID}`));
+    await screen.findByLabelText('Nome');
+    type('Calorias (kcal)', '360');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(calls.patches).toHaveLength(1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/perfil/refeicoes'));
+  });
+
+  it('porção: alimento próprio mostra "Editar alimento"; da TACO, não', async () => {
+    serve();
+    const { router } = renderWithSession(`/refeicao/${MEAL_ID}/alimento/${OWN_ID}?d=${DATE}`);
+    const edit = await screen.findByRole('link', { name: 'Editar alimento' });
+    expect(edit.getAttribute('href')).toBe(
+      `/refeicao/${MEAL_ID}/editar-alimento/${OWN_ID}?d=${DATE}`,
+    );
+
+    await act(() => router.navigate(`/refeicao/${MEAL_ID}/alimento/${FOOD_ID}?d=${DATE}`));
+    await screen.findByRole('heading', { level: 2, name: /Arroz branco cozido/ });
+    expect(screen.queryByRole('link', { name: 'Editar alimento' })).toBeNull();
+  });
+
+  it('no fluxo, editar salva e volta para a porção do alimento sem perguntar sobre o lote', async () => {
+    seedBatch();
+    const calls = serve();
+    const { router } = renderWithSession(
+      `/refeicao/${MEAL_ID}/editar-alimento/${OWN_ID}?d=${DATE}`,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Editar alimento' });
+    expect(screen.queryByRole('heading', { level: 1, name: 'Editar alimento' })).toBeNull();
+    await screen.findByLabelText('Nome');
+    await settle();
+
+    type('Calorias (kcal)', '360');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/alimento/${OWN_ID}`),
+    );
+    expect(new URLSearchParams(router.state.location.search).get('d')).toBe(DATE);
+    expect(calls.patches).toHaveLength(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('no fluxo, excluir volta para a busca sem perguntar sobre o lote', async () => {
+    seedBatch();
+    const calls = serve();
+    const { router } = renderWithSession(
+      `/refeicao/${MEAL_ID}/editar-alimento/${OWN_ID}?d=${DATE}`,
+    );
+    await screen.findByLabelText('Nome');
+    await settle();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir alimento' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Excluir este alimento?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Excluir' }));
+    await waitFor(() => expect(calls.deletes).toEqual([OWN_ID]));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/buscar`),
+    );
+    expect(new URLSearchParams(router.state.location.search).get('d')).toBe(DATE);
+    expect(screen.queryByRole('alertdialog', { name: 'Descartar o lote?' })).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
   });
 });

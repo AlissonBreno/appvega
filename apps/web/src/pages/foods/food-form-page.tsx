@@ -9,7 +9,7 @@ import {
 } from '@vega/domain';
 import { use, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useForm, useWatch, type Path, type UseFormRegister } from 'react-hook-form';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { ApiRequestError, NetworkError } from '~/api/client';
 import { useCreateFood, useDeleteFood, useFood, useUpdateFood } from '~/api/foods';
@@ -20,9 +20,6 @@ import { useOnline } from '~/hooks/use-online';
 import { formatGrams, formatKcal } from '~/lib/format';
 import { FlowContext, FlowHeading, type Flow } from '~/pages/meal-flow/flow-context';
 import { EmojiField, isSingleEmoji, useEmojiSuggestionOnBlur } from './emoji-field';
-
-/** Para onde a tela avulsa volta depois de salvar ou excluir (o Perfil lista os alimentos próprios). */
-const AFTER_SAVE = '/perfil';
 
 /** Micronutrientes opcionais: chaves de `nutrients` (as colunas da TACO) e unidade, por 100 g. */
 const NUTRIENTS = [
@@ -466,28 +463,10 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
 
 const backLinkClass = buttonVariants({ variant: 'ghost' });
 
-/** `/refeicao/:mealId/novo-alimento`: cria e volta para a busca do fluxo, já com o nome buscado. */
-function FlowNewFood({ flow, initialName }: { flow: Flow; initialName: string }) {
-  const navigate = useNavigate();
-  const searchHref = (q: string) =>
-    `/refeicao/${flow.mealId}/buscar?${new URLSearchParams(q ? { d: flow.date, q } : { d: flow.date })}`;
-  return (
-    <>
-      <FlowHeading>Novo alimento</FlowHeading>
-      <FoodForm
-        initialName={initialName}
-        onSaved={(food) => void navigate(searchHref(food.name), { replace: true })}
-        back={
-          <Link to={searchHref(initialName)} className={backLinkClass}>
-            Voltar à busca
-          </Link>
-        }
-      />
-    </>
-  );
-}
+type FrameProps = { title: ReactNode; children: ReactNode };
 
-function StandalonePage({ title, children }: { title: ReactNode; children: ReactNode }) {
+/** Tela avulsa (`/alimentos/*`): fora do shell, com o próprio `main` e h1. */
+function StandalonePage({ title, children }: FrameProps) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-4 p-4">
       <h1 className="text-2xl font-bold">{title}</h1>
@@ -496,28 +475,39 @@ function StandalonePage({ title, children }: { title: ReactNode; children: React
   );
 }
 
-const profileLink = (
-  <Link to={AFTER_SAVE} className={backLinkClass}>
-    Voltar ao perfil
-  </Link>
-);
+/** Dentro do fluxo da refeição: o título é o h2 do fluxo (o h1 da página é a data da Home). */
+function FlowFrame({ title, children }: FrameProps) {
+  return (
+    <>
+      <FlowHeading>{title}</FlowHeading>
+      {children}
+    </>
+  );
+}
 
-/** `/alimentos/:id`: só alimentos próprios viram formulário; os da TACO ficam só para leitura. */
-function EditFood({ id }: { id: string }) {
-  const navigate = useNavigate();
+type EditFoodProps = {
+  id: string;
+  Frame: (props: FrameProps) => ReactNode;
+  onSaved: () => void;
+  onDeleted: () => void;
+  /** Volta sem salvar (link ou botão), ao lado de "Salvar" e nos estados sem formulário. */
+  back: ReactNode;
+};
+
+/** Edição: só alimentos próprios viram formulário; os da TACO ficam só para leitura. */
+function EditFood({ id, Frame, onSaved, onDeleted, back }: EditFoodProps) {
   const { data: food, isPending, error, refetch } = useFood(id);
-  const done = () => void navigate(AFTER_SAVE, { replace: true });
 
   if (food?.isOwn) {
     return (
-      <StandalonePage title="Editar alimento">
-        <FoodForm key={food.id} food={food} onSaved={done} onDeleted={done} back={profileLink} />
-      </StandalonePage>
+      <Frame title="Editar alimento">
+        <FoodForm key={food.id} food={food} onSaved={onSaved} onDeleted={onDeleted} back={back} />
+      </Frame>
     );
   }
   if (food) {
     return (
-      <StandalonePage
+      <Frame
         title={
           <>
             <span aria-hidden="true">{food.emoji} </span>
@@ -528,20 +518,20 @@ function EditFood({ id }: { id: string }) {
         <p className="text-text-muted">
           Alimento da tabela TACO: não pode ser editado. Só os alimentos que você cadastrou podem.
         </p>
-        <div>{profileLink}</div>
-      </StandalonePage>
+        <div>{back}</div>
+      </Frame>
     );
   }
   if (error instanceof ApiRequestError && error.status === 404) {
     return (
-      <StandalonePage title="Alimento não encontrado">
+      <Frame title="Alimento não encontrado">
         <p className="text-text-muted">Ele pode ter sido excluído.</p>
-        <div>{profileLink}</div>
-      </StandalonePage>
+        <div>{back}</div>
+      </Frame>
     );
   }
   return (
-    <StandalonePage title="Editar alimento">
+    <Frame title="Editar alimento">
       {isPending ? (
         <p role="status" className="text-text-muted">
           Carregando o alimento…
@@ -554,36 +544,115 @@ function EditFood({ id }: { id: string }) {
           </Button>
         </div>
       )}
-      <div>{profileLink}</div>
-    </StandalonePage>
+      <div>{back}</div>
+    </Frame>
   );
 }
 
-/** `/alimentos/novo`: cria e volta ao perfil. */
-function StandaloneNewFood({ initialName }: { initialName: string }) {
+const flowHref = (flow: Flow, path: string, extra: Record<string, string> = {}) =>
+  `/refeicao/${flow.mealId}/${path}?${new URLSearchParams({ d: flow.date, ...extra })}`;
+
+/** `/refeicao/:mealId/novo-alimento`: cria e volta para a busca do fluxo, já com o nome buscado. */
+function FlowNewFood({ flow, initialName }: { flow: Flow; initialName: string }) {
   const navigate = useNavigate();
+  const searchHref = (q: string) => flowHref(flow, 'buscar', q ? { q } : {});
   return (
-    <StandalonePage title="Novo alimento">
+    <FlowFrame title="Novo alimento">
       <FoodForm
         initialName={initialName}
-        onSaved={() => void navigate(AFTER_SAVE, { replace: true })}
-        back={profileLink}
+        onSaved={(food) => void navigate(searchHref(food.name), { replace: true })}
+        back={
+          <Link to={searchHref(initialName)} className={backLinkClass}>
+            Voltar à busca
+          </Link>
+        }
       />
+    </FlowFrame>
+  );
+}
+
+/**
+ * `/refeicao/:mealId/editar-alimento/:foodId` (aberto pela porção): salvar volta para a porção do
+ * alimento, excluir volta para a busca. Tudo dentro do fluxo, então o lote não é questionado.
+ */
+function FlowEditFood({ flow, foodId }: { flow: Flow; foodId: string }) {
+  const navigate = useNavigate();
+  const portionHref = flowHref(flow, `alimento/${foodId}`);
+  return (
+    <EditFood
+      id={foodId}
+      Frame={FlowFrame}
+      onSaved={() => void navigate(portionHref, { replace: true })}
+      onDeleted={() => void navigate(flowHref(flow, 'buscar'), { replace: true })}
+      back={
+        <Link to={portionHref} className={backLinkClass}>
+          Voltar ao alimento
+        </Link>
+      }
+    />
+  );
+}
+
+/** Tela avulsa: volta para onde estava; aberta direto (sem histórico no app), vai para a Home. */
+function useGoBack() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return () => {
+    if (location.key === 'default') void navigate('/', { replace: true });
+    else void navigate(-1);
+  };
+}
+
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button type="button" variant="ghost" onClick={onClick}>
+      Voltar
+    </Button>
+  );
+}
+
+/** `/alimentos/:id`. */
+function StandaloneEditFood({ id }: { id: string }) {
+  const goBack = useGoBack();
+  return (
+    <EditFood
+      id={id}
+      Frame={StandalonePage}
+      onSaved={goBack}
+      onDeleted={goBack}
+      back={<BackButton onClick={goBack} />}
+    />
+  );
+}
+
+/** `/alimentos/novo`. */
+function StandaloneNewFood({ initialName }: { initialName: string }) {
+  const goBack = useGoBack();
+  return (
+    <StandalonePage title="Novo alimento">
+      <FoodForm initialName={initialName} onSaved={goBack} back={<BackButton onClick={goBack} />} />
     </StandalonePage>
   );
 }
 
 /**
- * Cadastro de alimento próprio: `/alimentos/novo`, `/alimentos/:id` (tela avulsa, com o próprio
- * h1) e `/refeicao/:mealId/novo-alimento` (dentro do fluxo, com o título h2 do fluxo).
+ * Cadastro de alimento próprio. Telas avulsas (com o próprio h1): `/alimentos/novo` e
+ * `/alimentos/:id`. Dentro do fluxo (com o h2 do fluxo): `/refeicao/:mealId/novo-alimento` e
+ * `/refeicao/:mealId/editar-alimento/:foodId`.
  */
 export function Component() {
   const flow = use(FlowContext);
-  const { id } = useParams();
+  const { id, foodId } = useParams();
   const [params] = useSearchParams();
   const initialName = params.get('nome') ?? '';
 
-  if (flow) return <FlowNewFood flow={flow} initialName={initialName} />;
-  if (id) return <EditFood id={id} />;
+  if (flow) {
+    return foodId ? (
+      <FlowEditFood flow={flow} foodId={foodId} />
+    ) : (
+      <FlowNewFood flow={flow} initialName={initialName} />
+    );
+  }
+  if (id) return <StandaloneEditFood id={id} />;
   return <StandaloneNewFood initialName={initialName} />;
 }
