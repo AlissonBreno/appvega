@@ -1,13 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { normalizeText, type FoodListItem } from '@vega/domain';
 import { Check, Star } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { prefetchFood, SEARCH_MIN_CHARS, useFoodSearch, useToggleFavorite } from '~/api/foods';
+import {
+  prefetchFood,
+  SEARCH_DEBOUNCE_MS,
+  SEARCH_MIN_CHARS,
+  useFoodSearchNow,
+  useToggleFavorite,
+} from '~/api/foods';
 import { Badge } from '~/components/ui/shadcn/badge';
 import { Button, buttonVariants } from '~/components/ui/shadcn/button';
 import { Input } from '~/components/ui/shadcn/input';
 import { Label } from '~/components/ui/shadcn/label';
+import { useDebouncedValue } from '~/hooks/use-debounced-value';
 import { useOnline } from '~/hooks/use-online';
 import { formatKcal } from '~/lib/format';
 import { cn } from '~/lib/utils';
@@ -63,14 +70,18 @@ export function Component() {
   const { date, mealId } = useFlow();
   const inputId = useId();
   const [params, setParams] = useSearchParams();
-  // O campo é estado local (a URL atualiza depois, fora do evento, e perderia letras digitadas
-  // rápido); a URL só guarda o termo para voltar da porção com a busca no lugar.
+  // O campo é estado local; a URL só guarda o termo já assentado (ver o efeito abaixo).
   const [q, setQ] = useState(() => params.get('q') ?? '');
+  // Termo que a busca de fato usa: os resultados (e o "Criar alimento") respondem a ele.
+  const searched = useDebouncedValue(q, SEARCH_DEBOUNCE_MS);
   const favorites = params.get('filtro') === FAVORITES;
   const online = useOnline();
   const client = useQueryClient();
   const toggle = useToggleFavorite();
-  const { data, isError, fetchStatus, refetch } = useFoodSearch({ q, favorites });
+  const { data, isError, isPlaceholderData, fetchStatus, refetch } = useFoodSearchNow({
+    q: searched,
+    favorites,
+  });
 
   // Termo e filtro ficam na URL (com `replace`): voltar da porção mantém a busca e o filtro.
   const setParam = (name: string, value: string | null) =>
@@ -84,8 +95,26 @@ export function Component() {
       { replace: true },
     );
 
+  // Só o termo assentado vai para a URL: uma navegação por tecla renderizaria a Home e o fluxo
+  // a cada letra. A URL é um sistema externo; o efeito só a sincroniza.
+  const urlTerm = params.get('q') ?? '';
+  useEffect(() => {
+    if (searched === urlTerm) return;
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (searched) next.set('q', searched);
+        else next.delete('q');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searched, urlTerm, setParams]);
+
   const tooShort = !favorites && normalizeText(q).length < SEARCH_MIN_CHARS;
-  const term = q.trim();
+  // A lista vazia vale para `searched`; enquanto o campo muda ou a busca nova carrega, não vale.
+  const settled = !isPlaceholderData && searched === q;
+  const term = searched.trim();
   const createHref = `/refeicao/${mealId}/novo-alimento?${new URLSearchParams({ nome: term, d: date })}`;
 
   let results;
@@ -110,7 +139,7 @@ export function Component() {
         ))}
       </ul>
     );
-  } else if (data) {
+  } else if (data && settled) {
     results = (
       <div className="flex flex-col items-start gap-2">
         <p className="text-sm text-text-muted">
@@ -153,10 +182,7 @@ export function Component() {
           enterKeyHint="search"
           autoComplete="off"
           value={q}
-          onChange={(event) => {
-            setQ(event.target.value);
-            setParam('q', event.target.value);
-          }}
+          onChange={(event) => setQ(event.target.value)}
         />
       </div>
       <div role="group" aria-label="Filtro" className="flex gap-2">
@@ -178,7 +204,7 @@ export function Component() {
       </div>
       {results}
       <p role="status" className="sr-only">
-        {tooShort || !data
+        {tooShort || !data || !settled
           ? ''
           : data.length === 1
             ? '1 alimento encontrado'

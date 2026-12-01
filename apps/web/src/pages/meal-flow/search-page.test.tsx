@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatKcal } from '~/lib/format';
 import { arroz, arrozDetail, DATE, day, FOOD_ID, MEAL_ID } from '~/test/fixtures';
+import { deferred } from '~/test/query';
 import { renderWithSession } from '~/test/render-with-session';
 import { server } from '~/test/server';
 import { setViewportWidth } from '~/test/setup';
@@ -63,6 +64,58 @@ describe('Busca', () => {
       expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/novo-alimento`),
     );
     expect(router.state.location.search).toBe(`?nome=xyzw&d=${DATE}`);
+  });
+
+  it('"Criar alimento" só aparece com o termo da busca que de fato voltou vazia', async () => {
+    const gate = deferred();
+    const searches = serve(() => []).searches;
+    server.use(
+      http.get('*/api/v1/foods', async ({ request }) => {
+        const url = new URL(request.url);
+        searches.push(url.search);
+        if (url.searchParams.get('q') === 'xyzwk') await gate.promise;
+        return HttpResponse.json([]);
+      }),
+    );
+    renderWithSession(PATH);
+    const input = await screen.findByLabelText('Buscar alimento');
+    fireEvent.change(input, { target: { value: 'xyzw' } });
+    expect(
+      (await screen.findByRole('link', { name: 'Criar alimento' })).getAttribute('href'),
+    ).toContain('nome=xyzw&');
+
+    // Termo novo: durante a espera de 250 ms e enquanto a busca dele carrega, nada de link velho.
+    fireEvent.change(input, { target: { value: 'xyzwk' } });
+    expect(screen.queryByRole('link', { name: 'Criar alimento' })).toBeNull();
+    await waitFor(() => expect(searches).toContain('?q=xyzwk'));
+    expect(screen.queryByRole('link', { name: 'Criar alimento' })).toBeNull();
+
+    gate.resolve();
+    expect(
+      (await screen.findByRole('link', { name: 'Criar alimento' })).getAttribute('href'),
+    ).toBe(`/refeicao/${MEAL_ID}/novo-alimento?nome=xyzwk&d=${DATE}`);
+  });
+
+  it('digitar 5 letras atualiza a URL no máximo uma vez, depois da espera', async () => {
+    serve();
+    const { router } = renderWithSession(PATH);
+    const input = await screen.findByLabelText('Buscar alimento');
+    const seen: string[] = [];
+    let last = router.state.location.search;
+    const unsubscribe = router.subscribe((state) => {
+      if (state.location.search !== last) {
+        last = state.location.search;
+        seen.push(last);
+      }
+    });
+    for (const value of ['a', 'ar', 'arr', 'arro', 'arroz']) {
+      fireEvent.change(input, { target: { value } });
+    }
+    expect(seen).toEqual([]);
+    await waitFor(() => expect(seen).toEqual([`?d=${DATE}&q=arroz`]));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(seen).toEqual([`?d=${DATE}&q=arroz`]);
+    unsubscribe();
   });
 
   it('lista emoji, nome, kcal por 100 g, selo "Meu"; escolher abre a porção', async () => {
@@ -181,9 +234,12 @@ describe('Fluxo da refeição: apresentação', () => {
       ),
     );
 
+    expect(document.body.style.overflow).toBe('hidden');
+
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(router.state.location.search).toBe(`?d=${DATE}`);
     expect(screen.getByRole('navigation', { name: 'Barra de abas' })).toBeTruthy();
+    expect(document.body.style.overflow).toBe('');
   });
 });

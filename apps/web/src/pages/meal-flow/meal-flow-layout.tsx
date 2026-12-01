@@ -55,10 +55,19 @@ function FullScreenPanel({
 
   useEffect(() => () => opener?.focus(), [opener]);
 
+  // A Home por baixo não rola junto com o painel (nem no "puxar" do fim da lista no iOS).
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
   return (
     <section
       aria-labelledby={headingId}
-      className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background"
+      className="fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-background"
     >
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-background px-2 py-1 pt-[max(0.25rem,env(safe-area-inset-top))]">
         <Link to={home} aria-label="Fechar" className={buttonVariants({ variant: 'ghost', size: 'icon' })}>

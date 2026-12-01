@@ -1,11 +1,16 @@
 import 'fake-indexeddb/auto';
-import { cleanup, configure } from '@testing-library/react';
+import { cleanup } from '@testing-library/react';
+import type { RouteObject } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import { routes } from '~/router';
 import { server } from './server';
 
-// As rotas são `lazy`: a primeira visita a uma tela transforma os módulos dela sob demanda, o que
-// passa de 1 s com a máquina ocupada (pnpm test roda os pacotes em paralelo).
-configure({ asyncUtilTimeout: 3000 });
+/** Os módulos `lazy` de todas as rotas (a importação deles é o que cada `lazy()` faz). */
+const lazyModules = (list: RouteObject[]): Promise<unknown>[] =>
+  list.flatMap((route) => [
+    ...(typeof route.lazy === 'function' ? [route.lazy()] : []),
+    ...lazyModules(route.children ?? []),
+  ]);
 
 /** Largura simulada da janela; `matchMedia` avalia `min-width`/`max-width` contra ela. */
 let viewportWidth = 390;
@@ -98,4 +103,11 @@ afterEach(() => {
 
 // Requisição sem handler falha o teste: nenhum teste depende de rede real.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+
+// As telas são `lazy`: sem aquecer, a primeira visita a uma delas transforma os módulos sob demanda
+// dentro do tempo de espera (1 s) do `findBy*`, e estoura com a máquina ocupada (pnpm test roda os
+// pacotes em paralelo). Carregá-las antes dos testes tira esse custo das asserções.
+beforeAll(async () => {
+  await Promise.all(lazyModules(routes));
+});
 afterAll(() => server.close());
