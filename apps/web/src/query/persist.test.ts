@@ -10,7 +10,7 @@ import { IOS_HINT_DISMISSED_KEY } from '~/components/shared/ios-install-hint';
 import { clearLocalData, LAST_USER_KEY } from './clear-local-data';
 import { cacheStore, createIdbPersister, PERSIST_KEY } from './persist';
 import { createQueryClient } from './query-client';
-import type { QueryClient } from '@tanstack/react-query';
+import { onlineManager, type QueryClient } from '@tanstack/react-query';
 
 const clients: QueryClient[] = [];
 function newClient() {
@@ -24,19 +24,24 @@ const stored = () => get(PERSIST_KEY, cacheStore);
 beforeEach(() => clear(cacheStore));
 afterEach(() => {
   for (const client of clients.splice(0)) client.clear();
+  onlineManager.setOnline(true);
 });
 
-describe('cache persistido no IndexedDB', () => {
-  it('depois de um useDay bem-sucedido, um client novo restaura o dia sem rede', async () => {
-    server.use(http.get('*/api/v1/days/:date', () => HttpResponse.json(day)));
-    const persister = createIdbPersister({ throttleTime: 0 });
+/** Um primeiro client busca o dia e o deixa gravado no IndexedDB. */
+async function persistDay(persister: ReturnType<typeof createIdbPersister>) {
+  server.use(http.get('*/api/v1/days/:date', () => HttpResponse.json(day)));
+  const first = renderHook(() => useDay(DATE), {
+    wrapper: persistWrapper(newClient(), persister),
+  });
+  await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+  await waitFor(async () => expect(await stored()).toBeTruthy());
+  first.unmount();
+}
 
-    const first = renderHook(() => useDay(DATE), {
-      wrapper: persistWrapper(newClient(), persister),
-    });
-    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
-    await waitFor(async () => expect(await stored()).toBeTruthy());
-    first.unmount();
+describe('cache persistido no IndexedDB', () => {
+  it('sem rede, um client novo abre o dia restaurado do IndexedDB', async () => {
+    const persister = createIdbPersister({ throttleTime: 0 });
+    await persistDay(persister);
 
     let requests = 0;
     server.use(
@@ -45,11 +50,33 @@ describe('cache persistido no IndexedDB', () => {
         return HttpResponse.error();
       }),
     );
+    onlineManager.setOnline(false);
     const second = renderHook(() => useDay(DATE), {
       wrapper: persistWrapper(newClient(), persister),
     });
     await waitFor(() => expect(second.result.current.data).toEqual(day));
     expect(requests).toBe(0);
+  });
+
+  it('com rede, o dia restaurado aparece e é buscado de novo na abertura (mesmo dentro do staleTime)', async () => {
+    // O cache gravado pode ser mais antigo que a última escrita (o persister grava com throttle):
+    // recarregar logo depois de confirmar um lote não pode mostrar o dia sem o lote.
+    const persister = createIdbPersister({ throttleTime: 0 });
+    await persistDay(persister);
+
+    const updated = { ...day, totals: { ...day.totals, kcal: day.totals.kcal + 123 } };
+    let requests = 0;
+    server.use(
+      http.get('*/api/v1/days/:date', () => {
+        requests++;
+        return HttpResponse.json(updated);
+      }),
+    );
+    const second = renderHook(() => useDay(DATE), {
+      wrapper: persistWrapper(newClient(), persister),
+    });
+    await waitFor(() => expect(second.result.current.data).toEqual(updated));
+    expect(requests).toBe(1);
   });
 
   it('clearLocalData deixa o IndexedDB sem a chave do persister, mesmo após o throttle', async () => {

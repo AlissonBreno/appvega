@@ -1,10 +1,12 @@
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import type { QueryClient } from '@tanstack/react-query';
 import type {
   PersistedClient,
   Persister,
   PersistQueryClientOptions,
 } from '@tanstack/react-query-persist-client';
 import { createStore, del, get, set } from 'idb-keyval';
+import { queryPrefixes } from './keys';
 import { CACHE_MAX_AGE } from './query-client';
 
 /** Muda só quando o formato do cache mudar; um valor diferente descarta o cache salvo. */
@@ -47,3 +49,13 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   // Só leituras vão para o IndexedDB: uma escrita nunca é retomada depois de recarregar o app.
   dehydrateOptions: { shouldDehydrateMutation: () => false },
 };
+
+/**
+ * Depois de restaurar o cache (`onSuccess` do `PersistQueryClientProvider`): os dias restaurados
+ * viram "velhos" e são buscados de novo quando a Home os mostra (spec §9: o dia recarrega ao
+ * voltar para o app). O cache gravado pode ser anterior à última escrita, porque o persister grava
+ * com throttle; sem isto, recarregar logo depois de confirmar um lote mostraria o dia sem ele até
+ * o `staleTime` vencer. Sem rede, a busca fica pausada e o dia restaurado continua na tela.
+ */
+export const onCacheRestored = (client: QueryClient): Promise<void> =>
+  client.invalidateQueries({ queryKey: queryPrefixes.day, refetchType: 'none' });

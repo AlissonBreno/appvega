@@ -1,7 +1,7 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider, type Persister } from '@tanstack/react-query-persist-client';
 import type { ReactNode } from 'react';
-import { persistOptions } from '~/query/persist';
+import { onCacheRestored, persistOptions } from '~/query/persist';
 
 /** Wrapper de `renderHook`/`render` com um QueryClient próprio do teste. */
 export function queryWrapper(client: QueryClient) {
@@ -17,6 +17,7 @@ export function persistWrapper(client: QueryClient, persister: Persister) {
       <PersistQueryClientProvider
         client={client}
         persistOptions={{ ...persistOptions, persister }}
+        onSuccess={() => onCacheRestored(client)}
       >
         {children}
       </PersistQueryClientProvider>

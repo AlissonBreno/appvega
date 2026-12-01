@@ -8,7 +8,7 @@ import { Toaster } from '~/components/ui/shadcn/toast';
 import { ThemeProvider } from '~/theme/theme-provider';
 import { RouterProvider } from 'react-router';
 import { handlePreloadError } from './lib/preload-reload';
-import { persistOptions } from './query/persist';
+import { onCacheRestored, persistOptions } from './query/persist';
 import { queryClient } from './query/query-client';
 import { createAppRouter } from './router';
 import './styles/globals.css';
@@ -27,7 +27,11 @@ createRoot(root).render(
       <ThemeProvider>
         <Toaster>
           {/* Cache do TanStack Query persistido no IndexedDB: dias já vistos abrem sem rede. */}
-          <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+          <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={persistOptions}
+            onSuccess={() => onCacheRestored(queryClient)}
+          >
             <RouterProvider router={router} />
           </PersistQueryClientProvider>
         </Toaster>
