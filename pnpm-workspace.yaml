@@ -13,3 +13,4 @@ allowBuilds:
   "@nestjs/core": true
   ssh2: true
   cpu-features: true
+  protobufjs: false
