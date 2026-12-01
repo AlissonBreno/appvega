@@ -9,6 +9,7 @@ import { useDesktop } from '~/hooks/use-desktop';
 import { cn } from '~/lib/utils';
 import { dayHref, isIsoDay, longDate } from '~/pages/home/dates';
 import { BatchProvider, useBatchState } from './batch-context';
+import { DiscardGuard } from './discard-guard';
 import { FLOW_HEADING_ATTR, FlowContext } from './flow-context';
 
 /** Lido pelo `AppShell`: enquanto o fluxo está aberto, a barra de abas do celular some. */
@@ -103,7 +104,10 @@ export function Component() {
 
   const content = (
     <FlowContext value={flow}>
-      <Outlet />
+      {/* Fechar, Esc e qualquer saída do fluxo navegam: com itens no lote, o guarda pergunta. */}
+      <DiscardGuard>
+        <Outlet />
+      </DiscardGuard>
     </FlowContext>
   );
 

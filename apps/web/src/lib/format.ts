@@ -12,6 +12,11 @@ export function formatKcal(value: number): string {
   return `${kcalFormat.format(value)} kcal`;
 }
 
+/** Com a casa decimal da fórmula (prévia da edição): `315.2` → `'315,2 kcal'` */
+export function formatKcalPrecise(value: number): string {
+  return `${gramsFormat.format(value)} kcal`;
+}
+
 /** `26.6` → `'26,6 g'`; `40` → `'40 g'` */
 export function formatGrams(value: number): string {
   return `${gramsFormat.format(value)} g`;

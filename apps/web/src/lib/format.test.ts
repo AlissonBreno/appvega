@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatGrams, formatKcal, formatNutrient, formatPercent } from './format';
+import { formatGrams, formatKcal, formatKcalPrecise, formatNutrient, formatPercent } from './format';
 
 describe('format (pt-BR)', () => {
   it('kcal sem casas decimais e com separador de milhar', () => {
     expect(formatKcal(1108.4)).toBe('1.108 kcal');
+  });
+
+  it('kcal da prévia com a casa decimal da fórmula', () => {
+    expect(formatKcalPrecise(315.2)).toBe('315,2 kcal');
+    expect(formatKcalPrecise(1108)).toBe('1.108 kcal');
   });
 
   it('gramas com até 1 casa, vírgula decimal', () => {
