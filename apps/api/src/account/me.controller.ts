@@ -76,7 +76,7 @@ export class MeController {
 
   /**
    * Só aceita `effectiveFrom` entre a data UTC do servidor menos 1 dia e mais 1 dia: cobre
-   * qualquer fuso e impede reescrever o passado. `kcal` é inteiro no banco: arredondado.
+   * qualquer fuso e impede reescrever o passado.
    */
   @Post('goals')
   async postGoals(
@@ -92,7 +92,7 @@ export class MeController {
       );
     }
     const { effectiveFrom, kcal, ...macros } = body;
-    return this.goals.upsert(userId, effectiveFrom, { kcal: Math.round(kcal), ...macros });
+    return this.goals.upsert(userId, effectiveFrom, { kcal, ...macros });
   }
 
   private async buildMe(userId: string): Promise<Me> {

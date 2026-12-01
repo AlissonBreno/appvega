@@ -243,6 +243,56 @@ describe('/api/v1/me', () => {
     });
   });
 
+  describe('limites e precisão', () => {
+    const goal = { effectiveFrom: '2026-11-30', kcal: 2200, carbG: 150, proteinG: 100, fatG: 50 };
+
+    it.each([
+      ['kcal 20001', { kcal: 20001 }],
+      ['kcal 2200.6', { kcal: 2200.6 }],
+      ['carbG 5001', { carbG: 5001 }],
+      ['proteinG 5001', { proteinG: 5001 }],
+      ['fatG 5001', { fatG: 5001 }],
+    ])('POST /me/goals com %s dá 400', async (_name, patch) => {
+      const res = await send('post', '/api/v1/me/goals', { ...goal, ...patch });
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: { code: 'VALIDATION' } });
+    });
+
+    it('aceita os limites máximos de meta', async () => {
+      const res = await send('post', '/api/v1/me/goals', {
+        ...goal,
+        kcal: 20000,
+        carbG: 5000,
+        proteinG: 5000,
+        fatG: 5000,
+      });
+      expect(res.status).toBe(201);
+    });
+
+    it.each([301, 170.5, 0])('PATCH /me com heightCm %s dá 400', async (heightCm) => {
+      expect((await send('patch', '/api/v1/me', { heightCm })).status).toBe(400);
+    });
+
+    it('PATCH /me aceita heightCm 300', async () => {
+      const res = await send('patch', '/api/v1/me', { heightCm: 300 });
+      expect(MeSchema.parse(res.body).heightCm).toBe(300);
+    });
+
+    it('PUT peso 80.555 arredonda para 2 casas e devolve o valor gravado', async () => {
+      const put = await send('put', '/api/v1/me/weights/2026-11-29', { weightKg: 80.555 });
+      expect(put.body).toEqual({ date: '2026-11-29', weightKg: 80.56 });
+      expect((await get('/api/v1/me/weights')).body).toEqual([{ date: '2026-11-29', weightKg: 80.56 }]);
+      expect(MeSchema.parse((await get('/api/v1/me')).body).latestWeight?.weightKg).toBe(80.56);
+    });
+
+    it('macros da meta são arredondados para 1 casa (150.55 -> 150.6) e devolvidos assim', async () => {
+      const post = await send('post', '/api/v1/me/goals', { ...goal, carbG: 150.55, proteinG: 99.94 });
+      expect(post.body).toMatchObject({ carbG: 150.6, proteinG: 99.9 });
+      const got = (await get('/api/v1/me/goals?date=2026-11-30')).body as Goals;
+      expect(got).toMatchObject({ carbG: 150.6, proteinG: 99.9 });
+    });
+  });
+
   describe('isolamento entre usuários', () => {
     it('B nunca recebe a meta nem o peso de A', async () => {
       await send('put', '/api/v1/me/weights/2026-11-29', { weightKg: 99 });

@@ -37,7 +37,7 @@ export const MeSchema = z.object({
   name: z.string(),
   sex: SexSchema.nullable(),
   birthDate: isoDaySchema.nullable(),
-  heightCm: z.number().nullable(),
+  heightCm: z.number().int().nullable(),
   activityLevel: ActivityLevelSchema.nullable(),
   theme: ThemeSchema,
   latestWeight: WeightSchema.nullable(),
@@ -49,7 +49,7 @@ export const PatchMeBodySchema = z
     name: z.string().min(1).max(80),
     sex: SexSchema.nullable(),
     birthDate: isoDaySchema.nullable(),
-    heightCm: z.number().positive().nullable(),
+    heightCm: z.number().int().min(1).max(300).nullable(),
     activityLevel: ActivityLevelSchema.nullable(),
     theme: ThemeSchema,
   })
@@ -58,10 +58,10 @@ export type PatchMeBody = z.infer<typeof PatchMeBodySchema>;
 
 export const GoalsSchema = z.object({
   effectiveFrom: isoDaySchema,
-  kcal: z.number().min(0),
-  carbG: z.number().min(0),
-  proteinG: z.number().min(0),
-  fatG: z.number().min(0),
+  kcal: z.number().int().min(0).max(20000),
+  carbG: z.number().min(0).max(5000),
+  proteinG: z.number().min(0).max(5000),
+  fatG: z.number().min(0).max(5000),
   source: GoalSourceSchema,
 });
 export type Goals = z.infer<typeof GoalsSchema>;
@@ -69,9 +69,9 @@ export const GoalsQuerySchema = z.object({ date: isoDaySchema });
 export type GoalsQuery = z.infer<typeof GoalsQuerySchema>;
 export const PostGoalsBodySchema = z.object({
   effectiveFrom: isoDaySchema,
-  kcal: z.number().min(0),
-  carbG: z.number().min(0),
-  proteinG: z.number().min(0),
-  fatG: z.number().min(0),
+  kcal: z.number().int().min(0).max(20000),
+  carbG: z.number().min(0).max(5000),
+  proteinG: z.number().min(0).max(5000),
+  fatG: z.number().min(0).max(5000),
 });
 export type PostGoalsBody = z.infer<typeof PostGoalsBodySchema>;

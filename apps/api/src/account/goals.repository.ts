@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type GoalSource, type Goals, GoalsSchema } from '@vega/domain';
-import { newId } from '@vega/domain';
+import { newId, round1 } from '@vega/domain';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const toDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -52,6 +52,13 @@ export class GoalsRepository {
 
   async upsert(userId: string, effectiveFrom: string, values: GoalValues): Promise<Goals> {
     const date = toDate(effectiveFrom);
+    // Colunas Decimal(6,1): arredonda explicitamente em vez de deixar o banco fazê-lo.
+    values = {
+      kcal: values.kcal,
+      carbG: round1(values.carbG),
+      proteinG: round1(values.proteinG),
+      fatG: round1(values.fatG),
+    };
     const row = await this.prisma.goal.upsert({
       where: { userId_effectiveFrom: { userId, effectiveFrom: date } },
       create: { id: newId(), userId, effectiveFrom: date, ...values, source: 'manual' },
