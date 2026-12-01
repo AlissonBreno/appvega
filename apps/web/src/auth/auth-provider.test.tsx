@@ -3,7 +3,7 @@ import { PersistQueryClientProvider, type Persister } from '@tanstack/react-quer
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, Outlet, RouterProvider, type RouteObject } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '~/api/client';
 import { queryKeys } from '~/query/keys';
 import { CACHE_SCHEMA_VERSION, persister as appPersister, persistOptions } from '~/query/persist';
@@ -355,5 +355,47 @@ describe('AuthProvider', () => {
     seen.length = 0;
     await apiFetch('/dados');
     expect(seen).toEqual(['Bearer token-do-login']);
+  });
+
+  describe('armazenamento persistente', () => {
+    const loginHandler = () =>
+      server.use(
+        http.post('*/api/v1/auth/login', () =>
+          HttpResponse.json({ accessToken: 'token-do-login', user: me }),
+        ),
+      );
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'storage');
+    });
+
+    it('pede navigator.storage.persist() uma vez depois de um login bem-sucedido', async () => {
+      const persist = vi.fn(() => Promise.resolve(true));
+      Object.defineProperty(navigator, 'storage', { value: { persist }, configurable: true });
+      renderWithSession('/', { routes: testRoutes });
+      loginHandler();
+      expect(await screen.findByRole('heading', { name: 'Área protegida' })).toBeTruthy();
+      // A abertura com sessão (refresh) não é um login explícito.
+      expect(persist).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Entrar de novo' }));
+      await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+    });
+
+    it('o login segue quando persist() falha ou não existe', async () => {
+      const persist = vi.fn(() => Promise.reject(new Error('negado')));
+      Object.defineProperty(navigator, 'storage', { value: { persist }, configurable: true });
+      renderWithSession('/', { routes: testRoutes });
+      loginHandler();
+      expect(await screen.findByRole('heading', { name: 'Área protegida' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Entrar de novo' }));
+      await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId('status').textContent).toBe('authenticated');
+
+      Object.defineProperty(navigator, 'storage', { value: undefined, configurable: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Entrar de novo' }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.getByTestId('status').textContent).toBe('authenticated');
+    });
   });
 });

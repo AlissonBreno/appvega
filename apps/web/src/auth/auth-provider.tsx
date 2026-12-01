@@ -18,6 +18,18 @@ import { clearLocalData, rememberUser } from '~/query/clear-local-data';
 import { useTheme } from '~/theme/use-theme';
 import { AuthContext, type AuthStatus } from './use-auth';
 
+/**
+ * Pede ao navegador para não apagar o cache offline (IndexedDB) sob pressão de espaço, como o
+ * Safari faz com PWAs pouco usadas (spec R3). Sem suporte ou com recusa, segue igual.
+ */
+function requestPersistentStorage(): void {
+  try {
+    void navigator.storage?.persist?.().catch(() => {});
+  } catch {
+    // API ausente ou bloqueada: o cache continua, só sem a garantia
+  }
+}
+
 /** Tempo máximo do refresh e do `/me` na abertura: depois disso, conta como sem rede. */
 export const STARTUP_TIMEOUT_MS = 10_000;
 
@@ -109,6 +121,7 @@ export function AuthProvider({
     client.setQueryData(meQuery.queryKey, user);
     setTheme(user.theme);
     setStatus('authenticated');
+    requestPersistentStorage();
   };
 
   const logout = async () => {

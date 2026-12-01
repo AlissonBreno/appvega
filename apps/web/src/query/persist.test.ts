@@ -6,6 +6,7 @@ import { useDay } from '~/api/diary';
 import { DATE, day } from '~/test/fixtures';
 import { persistWrapper } from '~/test/query';
 import { server } from '~/test/server';
+import { IOS_HINT_DISMISSED_KEY } from '~/components/shared/ios-install-hint';
 import { clearLocalData, LAST_USER_KEY } from './clear-local-data';
 import { cacheStore, createIdbPersister, PERSIST_KEY } from './persist';
 import { createQueryClient } from './query-client';
@@ -62,6 +63,7 @@ describe('cache persistido no IndexedDB', () => {
     localStorage.setItem('vega:batch:2026-11-30:refeicao', '{"items":[]}');
     localStorage.setItem(LAST_USER_KEY, 'usuario-1');
     localStorage.setItem('vega:theme', 'dark');
+    localStorage.setItem(IOS_HINT_DISMISSED_KEY, '1');
 
     await clearLocalData(client, persister);
 
@@ -70,6 +72,8 @@ describe('cache persistido no IndexedDB', () => {
     expect(localStorage.getItem('vega:batch:2026-11-30:refeicao')).toBeNull();
     expect(localStorage.getItem(LAST_USER_KEY)).toBeNull();
     expect(localStorage.getItem('vega:theme')).toBe('dark');
+    // A dica de instalação do iOS é do aparelho, como o tema (spec §11.1): fica.
+    expect(localStorage.getItem(IOS_HINT_DISMISSED_KEY)).toBe('1');
 
     // Uma gravação agendada pelo throttle (1 s) não pode reescrever o cache apagado.
     await new Promise((resolve) => setTimeout(resolve, 1200));

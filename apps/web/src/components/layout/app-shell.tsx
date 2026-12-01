@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMatches } from 'react-router';
+import { IosInstallHint } from '~/components/shared/ios-install-hint';
 import { useDesktop } from '~/hooks/use-desktop';
 import { FloatingTabBar } from './floating-tab-bar';
 import { Sidebar } from './sidebar';
@@ -15,6 +16,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh">
       {desktop ? <Sidebar /> : null}
       <main id="conteudo" className="min-w-0 flex-1 p-4 pb-28 lg:pb-4">
+        <IosInstallHint />
         {children}
       </main>
       {desktop || covered ? null : <FloatingTabBar />}

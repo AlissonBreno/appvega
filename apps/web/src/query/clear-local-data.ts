@@ -26,7 +26,7 @@ function removeLocalKeys(): void {
 /**
  * Apaga os dados locais (logout ou troca de usuário): cancela as queries, limpa o cache em memória,
  * apaga o cache do IndexedDB e remove do `localStorage` os lotes (`vega:batch:*`) e o último usuário.
- * O tema fica: é preferência do aparelho.
+ * O tema e a dica de instalação do iOS (`vega:ios-hint-dismissed`) ficam: são do aparelho.
  */
 export async function clearLocalData(
   client: QueryClient = appQueryClient,
