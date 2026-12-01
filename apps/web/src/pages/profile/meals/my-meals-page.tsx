@@ -23,6 +23,12 @@ const LAST_ACTIVE = 'Pelo menos uma refeição precisa ficar ativa.';
 const LIMIT_REACHED = `Limite de ${MAX_ACTIVE_MEALS} refeições ativas. Arquive uma para liberar espaço.`;
 
 type Direction = 'up' | 'down';
+
+/**
+ * Para onde o foco vai quando o item focado some (arquivar, reativar). Cada pedido é um objeto
+ * novo; a lista o atende uma vez, depois que os dados mudam.
+ */
+type FocusRequest = { target: 'heading' } | { target: 'meal'; id: string };
 const opposite = (dir: Direction): Direction => (dir === 'up' ? 'down' : 'up');
 
 /** Seção com título h2 focável (o foco vai para ele quando o item focado some da lista). */
@@ -45,7 +51,7 @@ function Section({
         id={headingId}
         ref={headingRef}
         tabIndex={-1}
-        className="text-lg font-semibold text-text outline-none"
+        className="rounded-md text-lg font-semibold text-text outline-none focus-visible:ring-3 focus-visible:ring-ring"
       >
         {title}
       </h2>
@@ -68,14 +74,16 @@ function MealLabel({ meal }: { meal: Meal }) {
 /** Confirmação de "Arquivar" na própria tela (alertdialog, foco em "Cancelar"; Esc cancela). */
 function ArchiveConfirm({
   meal,
+  archive,
   onCancel,
-  onArchived,
+  onConfirm,
 }: {
   meal: Meal;
+  /** A mutação vem da lista, que continua montada quando este item some. */
+  archive: ReturnType<typeof useArchiveMeal>;
   onCancel: () => void;
-  onArchived: () => void;
+  onConfirm: () => void;
 }) {
-  const archive = useArchiveMeal();
   const online = useOnline();
   const titleId = useId();
   const descriptionId = useId();
@@ -129,7 +137,7 @@ function ArchiveConfirm({
           aria-busy={archive.isPending || undefined}
           disabled={archive.isPending || !online}
           onClick={() => {
-            if (!archive.isPending) archive.mutate(meal.id, { onSuccess: onArchived });
+            if (!archive.isPending) onConfirm();
           }}
           onKeyDown={onKeyDown}
         >
@@ -145,12 +153,15 @@ type ActiveProps = {
   online: boolean;
   /** Abre o diálogo: `null` cria uma refeição nova. */
   onEdit: (meal: Meal | null, opener: HTMLElement) => void;
+  focusRequest: FocusRequest | null;
+  onFocusRequest: (request: FocusRequest) => void;
 };
 
 /** Refeições ativas em ordem: subir, descer, editar e arquivar (UC13–UC15). */
-function ActiveMeals({ meals, online, onEdit }: ActiveProps) {
+function ActiveMeals({ meals, online, onEdit, focusRequest, onFocusRequest }: ActiveProps) {
   const client = useQueryClient();
   const reorder = useReorderMeals();
+  const archive = useArchiveMeal();
   const listRef = useRef<HTMLOListElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const reasonId = useId();
@@ -158,6 +169,7 @@ function ActiveMeals({ meals, online, onEdit }: ActiveProps) {
   // Depois de mover, o foco volta ao mesmo botão da refeição movida (ou ao oposto, se ficou desabilitado).
   const focusAfterMove = useRef<{ id: string; dir: Direction } | null>(null);
   const archiveOpener = useRef<string | null>(null);
+  const handledFocus = useRef<FocusRequest | null>(null);
 
   useEffect(() => {
     const list = listRef.current;
@@ -176,6 +188,19 @@ function ActiveMeals({ meals, online, onEdit }: ActiveProps) {
       list.querySelector<HTMLButtonElement>(`[data-meal-id="${canceled}"] [data-archive]`)?.focus();
     }
   }, [meals, confirming]);
+
+  // Arquivar ou reativar: o item focado saiu da sua lista; o foco vai ao título ou à refeição.
+  useEffect(() => {
+    if (!focusRequest || handledFocus.current === focusRequest) return;
+    handledFocus.current = focusRequest;
+    const row =
+      focusRequest.target === 'meal'
+        ? listRef.current?.querySelector<HTMLButtonElement>(
+            `[data-meal-id="${focusRequest.id}"] [data-edit]`,
+          )
+        : null;
+    (row ?? headingRef.current)?.focus();
+  }, [meals, focusRequest]);
 
   const move = (index: number, dir: Direction) => {
     // Uma ordem por vez: cada PUT leva a lista inteira, e duas em voo poderiam chegar fora de ordem.
@@ -245,6 +270,7 @@ function ActiveMeals({ meals, online, onEdit }: ActiveProps) {
                 type="button"
                 variant="ghost"
                 size="icon"
+                data-edit=""
                 onClick={(event) => onEdit(meal, event.currentTarget)}
               >
                 <Pencil aria-hidden="true" />
@@ -257,7 +283,10 @@ function ActiveMeals({ meals, online, onEdit }: ActiveProps) {
                 data-archive=""
                 disabled={single || !online || confirming === meal.id}
                 aria-describedby={single ? reasonId : undefined}
-                onClick={() => setConfirming(meal.id)}
+                onClick={() => {
+                  archive.reset();
+                  setConfirming(meal.id);
+                }}
               >
                 <Archive aria-hidden="true" />
                 <span className="sr-only">Arquivar {meal.name}</span>
@@ -266,14 +295,19 @@ function ActiveMeals({ meals, online, onEdit }: ActiveProps) {
             {confirming === meal.id ? (
               <ArchiveConfirm
                 meal={meal}
+                archive={archive}
                 onCancel={() => {
                   archiveOpener.current = meal.id;
                   setConfirming(null);
                 }}
-                onArchived={() => {
-                  setConfirming(null);
-                  headingRef.current?.focus();
-                }}
+                onConfirm={() =>
+                  archive.mutate(meal.id, {
+                    onSuccess: () => {
+                      setConfirming(null);
+                      onFocusRequest({ target: 'heading' });
+                    },
+                  })
+                }
               />
             ) : null}
           </li>
@@ -333,7 +367,15 @@ function restoreErrorMessage(error: unknown): string {
 }
 
 /** Refeições arquivadas, com "Reativar" (UC16): voltam para o fim da lista. */
-function ArchivedMeals({ meals, activeCount, online }: { meals: Meal[]; activeCount: number; online: boolean }) {
+type ArchivedProps = {
+  meals: Meal[];
+  activeCount: number;
+  online: boolean;
+  /** A refeição reativada saiu desta lista (e o botão focado com ela). */
+  onRestored: (id: string) => void;
+};
+
+function ArchivedMeals({ meals, activeCount, online, onRestored }: ArchivedProps) {
   const restore = useRestoreMeal();
   const reasonId = useId();
   const atLimit = activeCount >= MAX_ACTIVE_MEALS;
@@ -355,7 +397,9 @@ function ArchivedMeals({ meals, activeCount, online }: { meals: Meal[]; activeCo
                     aria-busy={pending || undefined}
                     aria-describedby={atLimit ? reasonId : undefined}
                     disabled={restore.isPending || atLimit || !online}
-                    onClick={() => restore.mutate(meal.id)}
+                    onClick={() =>
+                      restore.mutate(meal.id, { onSuccess: () => onRestored(meal.id) })
+                    }
                   >
                     <span aria-hidden="true">Reativar</span>
                     <span className="sr-only">Reativar {meal.name}</span>
@@ -398,6 +442,7 @@ export function Component() {
   const online = useOnline();
   const [dialog, setDialog] = useState<MealDialogTarget | null>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
 
   const openDialog = (meal: Meal | null, from: HTMLElement) => {
     opener.current = from;
@@ -421,7 +466,13 @@ export function Component() {
       <OfflineHint online={online} />
 
       {active.data ? (
-        <ActiveMeals meals={active.data} online={online} onEdit={openDialog} />
+        <ActiveMeals
+          meals={active.data}
+          online={online}
+          onEdit={openDialog}
+          focusRequest={focusRequest}
+          onFocusRequest={setFocusRequest}
+        />
       ) : active.isPending ? (
         <p role="status" className="text-text-muted">
           Carregando as refeições…
@@ -431,7 +482,12 @@ export function Component() {
       )}
 
       {archived.data ? (
-        <ArchivedMeals meals={archived.data} activeCount={active.data?.length ?? 0} online={online} />
+        <ArchivedMeals
+          meals={archived.data}
+          activeCount={active.data?.length ?? 0}
+          online={online}
+          onRestored={(id) => setFocusRequest({ target: 'meal', id })}
+        />
       ) : archived.isPending ? null : (
         <LoadError what="as refeições arquivadas" retry={() => void archived.refetch()} />
       )}

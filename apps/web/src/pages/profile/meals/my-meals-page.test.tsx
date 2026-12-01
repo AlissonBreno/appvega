@@ -255,6 +255,10 @@ describe('Minhas refeições', () => {
     const archivedSection = screen.getByRole('region', { name: 'Arquivadas' });
     expect(await within(archivedSection).findByText('Jantar')).toBeTruthy();
     await waitFor(() => expect(names(list)).not.toContain('Jantar'));
+    // O item focado sumiu: o foco vai para o título "Ativas", não para o <body>.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Ativas' })),
+    );
   });
 
   it('"Reativar" envia POST /meals/:id/restore', async () => {
@@ -262,11 +266,17 @@ describe('Minhas refeições', () => {
     renderWithSession('/perfil/refeicoes');
     const archivedSection = await screen.findByRole('region', { name: 'Arquivadas' });
 
-    fireEvent.click(await within(archivedSection).findByRole('button', { name: 'Reativar Ceia' }));
+    const restore = await within(archivedSection).findByRole('button', { name: 'Reativar Ceia' });
+    restore.focus();
+    fireEvent.click(restore);
 
     await waitFor(() => expect(calls.restores).toEqual([CEIA.id]));
     const list = await activeList();
     await waitFor(() => expect(names(list).at(-1)).toBe('Ceia'));
+    // O item focado saiu das arquivadas: o foco segue a refeição até a lista das ativas.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(list).getByRole('button', { name: 'Editar Ceia' })),
+    );
   });
 
   it('reativar com o nome já usado por uma ativa (409) explica o conflito', async () => {
