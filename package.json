@@ -1,0 +1,17 @@
+{
+  "name": "vega",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@11.29.0",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "pnpm -r --if-present dev",
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "e2e": "pnpm -r --if-present e2e",
+    "db:up": "docker compose up -d postgres",
+    "stack": "docker compose --profile app up --build"
+  }
+}
