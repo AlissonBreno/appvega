@@ -12,13 +12,13 @@ taco_id,name,emoji
 11,"Biscoito, doce, wafer, recheado de chocolate",🍫
 12,"Biscoito, doce, wafer, recheado de morango",🌾
 13,"Biscoito, salgado, cream cracker",🌾
-14,"Bolo, mistura para",🌾
-15,"Bolo, pronto, aipim",🌾
+14,"Bolo, mistura para",🍰
+15,"Bolo, pronto, aipim",🍰
 16,"Bolo, pronto, chocolate",🍫
-17,"Bolo, pronto, coco",🌾
-18,"Bolo, pronto, milho",🌾
-19,"Canjica, branca, crua",🌾
-20,"Canjica, com leite integral",🥛
+17,"Bolo, pronto, coco",🍰
+18,"Bolo, pronto, milho",🍰
+19,"Canjica, branca, crua",🌽
+20,"Canjica, com leite integral",🌽
 21,"Cereais, milho, flocos, com sal",🌾
 22,"Cereais, milho, flocos, sem sal",🌾
 23,"Cereais, mingau, milho, infantil",🌾
@@ -282,9 +282,9 @@ taco_id,name,emoji
 281,"Cação, posta, com farinha de trigo, frita",🐟
 282,"Cação, posta, cozida",🐟
 283,"Cação, posta, crua",🐟
-284,"Camarão, Rio Grande, grande, cozido",🐟
-285,"Camarão, Rio Grande, grande, cru",🐟
-286,"Camarão, Sete Barbas, sem cabeça, com casca, frito",🐟
+284,"Camarão, Rio Grande, grande, cozido",🦐
+285,"Camarão, Rio Grande, grande, cru",🦐
+286,"Camarão, Sete Barbas, sem cabeça, com casca, frito",🦐
 287,"Caranguejo, cozido",🐟
 288,"Corimba, cru",🐟
 289,"Corimbatá, assado",🐟
@@ -448,15 +448,12 @@ taco_id,name,emoji
 447,Creme de Leite,🥛
 448,"Iogurte, natural",🥛
 449,"Iogurte, natural, desnatado",🥛
-450,"Iogurte, sabor abacaxi",🥛
 451,"Iogurte, sabor morango",🥛
 452,"Iogurte, sabor pêssego",🥛
 453,"Leite, condensado",🥛
 454,"Leite, de cabra",🥛
 455,"Leite, de vaca, achocolatado",🥛
 456,"Leite, de vaca, desnatado, pó",🥛
-457,"Leite, de vaca, desnatado, UHT",🥛
-458,"Leite, de vaca, integral",🥛
 459,"Leite, de vaca, integral, pó",🥛
 460,"Leite, fermentado",🥛
 461,"Queijo, minas, frescal",🧀
@@ -476,7 +473,7 @@ taco_id,name,emoji
 475,"Chá, erva-doce, infusão 5%",🥤
 476,"Chá, mate, infusão 5%",🥤
 477,"Chá, preto, infusão 5%",🥤
-478,"Coco, água de",🥤
+478,"Coco, água de",🥥
 479,"Refrigerante, tipo água tônica",🥤
 480,"Refrigerante, tipo cola",🥤
 481,"Refrigerante, tipo guaraná",🥤
@@ -499,11 +496,11 @@ taco_id,name,emoji
 498,"Chocolate, meio amargo",🍫
 499,Cocada branca,🍬
 500,"Doce, de abóbora, cremoso",🍬
-501,"Doce, de leite, cremoso",🥛
+501,"Doce, de leite, cremoso",🍮
 502,"Geléia, mocotó, natural",🍬
 503,Glicose de milho,🍬
 504,Maria mole,🍬
-505,"Maria mole, coco queimado",🍬
+505,"Maria mole, coco queimado",🥥
 506,Marmelada,🍬
 507,"Mel, de abelha",🍬
 508,Melado,🍬
@@ -521,7 +518,7 @@ taco_id,name,emoji
 520,"Azeitona, preta, conserva",🥫
 521,"Azeitona, verde, conserva",🥫
 522,"Chantilly, spray, com gordura vegetal",🥫
-523,"Leite, de coco",🥛
+523,"Leite, de coco",🥥
 524,"Maionese, tradicional com ovos",🥚
 525,Acarajé,🍲
 526,Arroz carreteiro,🍚
@@ -529,7 +526,7 @@ taco_id,name,emoji
 528,Barreado,🍲
 529,"Bife à cavalo, com contra filé",🍲
 530,Bolinho de arroz,🍚
-531,Camarão à baiana,🍲
+531,Camarão à baiana,🦐
 532,"Charuto, de repolho",🍲
 533,"Cuscuz, de milho, cozido com sal",🍲
 534,"Cuscuz, paulista",🍲
@@ -588,8 +585,7 @@ taco_id,name,emoji
 587,"Amêndoa, torrada, salgada",🥜
 588,"Castanha-de-caju, torrada, salgada",🥜
 589,"Castanha-do-Brasil, crua",🥜
-590,"Coco, cru",🥜
-591,"Coco, verde, cru",🥜
+590,"Coco, cru",🥥
 592,"Farinha, de mesocarpo de babaçu, crua",🥜
 593,"Gergelim, semente",🥜
 594,"Linhaça, semente",🥜

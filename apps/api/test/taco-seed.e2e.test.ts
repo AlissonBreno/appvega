@@ -83,6 +83,52 @@ describe('seed da TACO', () => {
     await expect(seedTaco(prisma, dir)).rejects.toThrow(/517/);
   });
 
+  it('remove do catálogo alimentos que saíram do CSV: apaga se sem uso, soft delete se referenciado', async () => {
+    const dir = copyFixtures();
+    await seedTaco(prisma, dir);
+    const byId = (externalId: string) =>
+      prisma.food.findUnique({ where: { source_externalId: { source: 'taco', externalId } } });
+    const used = await byId('561');
+    const favorited = await byId('182');
+    const unused = await byId('517');
+    const userId = newId();
+    await prisma.user.create({ data: { id: userId, email: 'rm@x.com', passwordHash: 'x', name: 'Rm' } });
+    await prisma.favorite.create({ data: { userId, foodId: favorited!.id } });
+    const mealId = newId();
+    await prisma.meal.create({ data: { id: mealId, userId, name: 'Almoço', emoji: '🍽️', position: 0 } });
+    const batchId = newId();
+    await prisma.batch.create({ data: { id: batchId, userId, mealId, date: new Date('2026-11-30') } });
+    await prisma.entry.create({
+      data: {
+        id: newId(), userId, mealId, batchId, foodId: used!.id, date: new Date('2026-11-30'), grams: 100,
+        foodName: used!.name, foodEmoji: used!.emoji,
+        per100Kcal: 76, per100CarbG: 13.6, per100ProteinG: 4.8, per100FatG: 0.5,
+        kcal: 76, carbG: 13.6, proteinG: 4.8, fatG: 0.5,
+      },
+    });
+
+    const kept = readFileSync(join(dir, 'food.csv'), 'utf8')
+      .split('\r\n')
+      .filter((line) => !/^(561|182|517),/.test(line))
+      .join('\r\n');
+    writeFileSync(join(dir, 'food.csv'), kept);
+    await seedTaco(prisma, dir);
+
+    expect(await byId('517')).toBeNull();
+    expect(unused).not.toBeNull();
+    expect((await byId('561'))?.deletedAt).toBeInstanceOf(Date);
+    expect((await byId('182'))?.deletedAt).toBeInstanceOf(Date);
+    expect((await byId('1'))?.deletedAt).toBeNull();
+
+    // Voltando ao CSV completo, os alimentos reaparecem.
+    await seedTaco(prisma, copyFixtures());
+    expect((await byId('561'))?.deletedAt).toBeNull();
+    expect(await tacoCount()).toBe(5);
+
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE entries, favorites, batches, meals');
+    await prisma.$executeRawUnsafe('DELETE FROM users');
+  });
+
   it('mudar o emoji do alimento muda foods.emoji mas não o snapshot do diário', async () => {
     const dir = copyFixtures();
     await seedTaco(prisma, dir);

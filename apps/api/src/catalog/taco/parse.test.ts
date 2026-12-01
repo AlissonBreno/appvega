@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { macroKcal } from '@vega/domain';
 import { describe, expect, it } from 'vitest';
-import { loadTacoFoods, parseTacoValue } from './parse.js';
+import { EXCLUDED_TACO_IDS, loadTacoFoods, parseTacoValue } from './parse.js';
 
 const repoRoot = resolve(__dirname, '../../../../..');
 const fixtures = resolve(__dirname, '../../../test/fixtures/taco-mini');
@@ -24,15 +24,23 @@ describe('parseTacoValue', () => {
 });
 
 describe('loadTacoFoods', () => {
-  it('lê os 597 alimentos reais, todos com kcal numérico', () => {
+  it('lê os 593 alimentos reais (597 menos 4 sem valores), todos com kcal numérico', () => {
     const foods = loadTacoFoods(resolve(repoRoot, 'data/taco'));
-    expect(foods).toHaveLength(597);
+    expect(foods).toHaveLength(593);
     for (const food of foods) expect(typeof food.kcal).toBe('number');
+  });
+
+  it('exclui os 4 alimentos sem valores na fonte e mantém os dois sais', () => {
+    const foods = loadTacoFoods(resolve(repoRoot, 'data/taco'));
+    const ids = new Set(foods.map((f) => f.externalId));
+    expect([...EXCLUDED_TACO_IDS].sort()).toEqual(['450', '457', '458', '591']);
+    for (const id of EXCLUDED_TACO_IDS) expect(ids.has(id)).toBe(false);
+    expect(foods.filter((f) => f.name.startsWith('Sal,')).map((f) => f.kcal)).toEqual([0, 0]);
   });
 
   it('colapsa espaços repetidos no nome', () => {
     const foods = loadTacoFoods(resolve(repoRoot, 'data/taco'));
-    expect(foods.find((f) => f.name === 'Coco, verde, cru')).toBeDefined();
+    expect(foods.find((f) => f.name === 'Salmão, filé, com pele, fresco, grelhado')).toBeDefined();
     expect(foods.every((f) => !/\s{2,}/.test(f.name))).toBe(true);
   });
 

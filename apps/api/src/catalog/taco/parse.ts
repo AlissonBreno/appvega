@@ -19,6 +19,13 @@ export interface TacoFood {
 // Colunas que viram campos próprios; o restante vai para `nutrients`.
 const MAPPED_COLUMNS = new Set(['foodId', 'kcal', 'protein', 'lipids', 'carbohydrates', 'dietaryFiber']);
 
+/**
+ * Alimentos da TACO ignorados: 450 (Iogurte, sabor abacaxi), 457 (Leite, de vaca, desnatado, UHT),
+ * 458 (Leite, de vaca, integral) e 591 (Coco, verde, cru).
+ * Valores ausentes na fonte; entrariam como 0 kcal.
+ */
+export const EXCLUDED_TACO_IDS: ReadonlySet<string> = new Set(['450', '457', '458', '591']);
+
 export const parseTacoValue = (raw: string | undefined): number | null => {
   if (raw === undefined) return null;
   const text = raw.trim();
@@ -51,7 +58,9 @@ export const loadTacoFoods = (dir: string): TacoFood[] => {
   const categories = new Map(readCsv(join(dir, 'categories.csv')).map((row) => [row.id, row.name]));
   const nutrientsById = new Map(readCsv(join(dir, 'nutrients.csv')).map((row) => [row.foodId, row]));
 
-  return readCsv(join(dir, 'food.csv')).map((row) => {
+  return readCsv(join(dir, 'food.csv'))
+    .filter((row) => !EXCLUDED_TACO_IDS.has(row.id as string))
+    .map((row) => {
     const line = `food.csv id=${row.id}`;
     const category = categories.get(row.categoryId);
     if (category === undefined) throw new Error(`Categoria ${row.categoryId} inexistente (${line})`);

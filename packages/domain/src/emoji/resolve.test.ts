@@ -45,6 +45,14 @@ describe('resolveEmoji', () => {
   it('a regra mais longa vence entre várias palavras', () => {
     expect(resolveEmoji('Café com leite')).toBe('🥛');
   });
+  it('regras de coco, camarão, doce de leite, canjica e bolo', () => {
+    expect(resolveEmoji('Leite, de coco', 'Leite e derivados')).toBe('🥥');
+    expect(resolveEmoji('Coco, cru', 'Nozes e sementes')).toBe('🥥');
+    expect(resolveEmoji('Camarão, cozido')).toBe('🦐');
+    expect(resolveEmoji('Doce, de leite', 'Produtos açucarados')).toBe('🍮');
+    expect(resolveEmoji('Canjica, com leite integral')).toBe('🌽');
+    expect(resolveEmoji('Bolo, pronto, coco')).toBe('🍰');
+  });
   it('categoria pelo nome exato', () => {
     expect(resolveEmoji('Xyz', 'Frutas e derivados')).toBe('🍎');
   });

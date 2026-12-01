@@ -29,4 +29,11 @@ export const EMOJI_RULES: readonly EmojiRule[] = [
   { keyword: 'chocolate', emoji: '🍫' },
   { keyword: 'cerveja', emoji: '🍺' },
   { keyword: 'pizza', emoji: '🍕' },
+  { keyword: 'leite de coco', emoji: '🥥' },
+  // 'bolo' antes de 'coco': com o mesmo tamanho, a ordem do arquivo decide ('Bolo, pronto, coco' é bolo).
+  { keyword: 'bolo', emoji: '🍰' },
+  { keyword: 'coco', emoji: '🥥' },
+  { keyword: 'camarao', emoji: '🦐' },
+  { keyword: 'doce de leite', emoji: '🍮' },
+  { keyword: 'canjica', emoji: '🌽' },
 ];

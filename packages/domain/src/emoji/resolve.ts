@@ -15,7 +15,8 @@ const COMPILED_RULES = [...EMOJI_RULES]
   }));
 
 export function resolveEmoji(name: string, category?: string | null): string {
-  const text = normalizeText(name);
+  // A TACO separa as palavras por vírgula ('Doce, de leite'): pontuação não deve quebrar regras de várias palavras.
+  const text = normalizeText(name.replace(/[,;()]/g, ' '));
   for (const rule of COMPILED_RULES) {
     if (rule.re.test(text)) return rule.emoji;
   }
