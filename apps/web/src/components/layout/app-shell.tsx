@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useMatches } from 'react-router';
 import { useDesktop } from '~/hooks/use-desktop';
 import { FloatingTabBar } from './floating-tab-bar';
 import { Sidebar } from './sidebar';
@@ -6,13 +7,17 @@ import { Sidebar } from './sidebar';
 /** Casca das telas principais: menu lateral no desktop, barra de abas flutuante no mobile. */
 export function AppShell({ children }: { children: ReactNode }) {
   const desktop = useDesktop();
+  // Rotas com `handle.coversShell` (o fluxo da refeição) cobrem a tela toda no celular.
+  const covered = useMatches().some(
+    (match) => (match.handle as { coversShell?: boolean } | undefined)?.coversShell,
+  );
   return (
     <div className="flex min-h-dvh">
       {desktop ? <Sidebar /> : null}
       <main id="conteudo" className="min-w-0 flex-1 p-4 pb-28 lg:pb-4">
         {children}
       </main>
-      {desktop ? null : <FloatingTabBar />}
+      {desktop || covered ? null : <FloatingTabBar />}
     </div>
   );
 }

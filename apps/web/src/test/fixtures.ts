@@ -1,4 +1,4 @@
-import type { Day, FoodListItem, Me } from '@vega/domain';
+import type { Day, FoodDetail, FoodListItem, Me } from '@vega/domain';
 
 export const DATE = '2026-11-30';
 export const MEAL_ID = '0193f0a0-0000-7000-8000-000000000001';
@@ -66,6 +66,18 @@ export const arroz: FoodListItem = {
   kcal: 128,
   isFavorite: false,
   isOwn: false,
+};
+
+/** Detalhe do arroz (TACO): valores por 100 g. */
+export const arrozDetail: FoodDetail = {
+  ...arroz,
+  carbG: 28.1,
+  proteinG: 2.5,
+  fatG: 0.2,
+  fiberG: 1.6,
+  nutrients: { calcium: 4, iron: 0.1, sodium: 1 },
+  source: 'taco',
+  category: 'Cereais e derivados',
 };
 
 export const me: Me = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatGrams, formatKcal, formatPercent } from './format';
+import { formatGrams, formatKcal, formatNutrient, formatPercent } from './format';
 
 describe('format (pt-BR)', () => {
   it('kcal sem casas decimais e com separador de milhar', () => {
@@ -13,5 +13,10 @@ describe('format (pt-BR)', () => {
 
   it('percentual sem casas', () => {
     expect(formatPercent(55.4)).toBe('55%');
+  });
+
+  it('micronutriente com até 2 casas e a unidade', () => {
+    expect(formatNutrient(0.024, 'mg')).toBe('0,02 mg');
+    expect(formatNutrient(1234.5, 'mg')).toBe('1.234,5 mg');
   });
 });

@@ -67,15 +67,17 @@ describe('roteador', () => {
   it('em /refeicao/:id/buscar o Início continua atrás do fluxo', async () => {
     serveAnyDay();
     renderWithSession('/refeicao/almoco/buscar');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Buscar alimento' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Adicionar alimento' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Semana' })).toBeTruthy();
+    // No celular o fluxo cobre a tela: a barra de abas some enquanto ele está aberto.
+    expect(screen.queryByRole('navigation', { name: 'Barra de abas' })).toBeNull();
   });
 
   it('em / só o Início', async () => {
     serveAnyDay();
     renderWithSession('/');
     expect(await screen.findByRole('navigation', { name: 'Semana' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Buscar alimento' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Adicionar alimento' })).toBeNull();
   });
 
   it('em /perfil carrega a rota sob demanda', async () => {
@@ -94,7 +96,8 @@ describe('roteador', () => {
     const { unmount } = renderWithSession('/login', { me: null });
     expect(await screen.findByRole('heading', { level: 1, name: 'Entrar' })).toBeTruthy();
     unmount();
+    serveAnyDay();
     renderWithSession('/refeicao/almoco/buscar');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Buscar alimento' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Adicionar alimento' })).toBeTruthy();
   });
 });

@@ -28,6 +28,10 @@ export const dayQuery = (date: string) =>
 
 export const useDay = (date: string) => useQuery(dayQuery(date));
 
+/** Só uma refeição do dia (nome e emoji no cabeçalho do fluxo), lida do mesmo cache do dia. */
+export const useDayMeal = (date: string, mealId: string) =>
+  useQuery({ ...dayQuery(date), select: (day: Day) => day.meals.find((meal) => meal.id === mealId) });
+
 /** Pré-carrega um dia (ontem e amanhã, a partir da Home). */
 export const prefetchDay = (date: string, client: QueryClient = appQueryClient) =>
   client.prefetchQuery(dayQuery(date));

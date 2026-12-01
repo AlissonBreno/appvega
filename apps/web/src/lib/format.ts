@@ -4,6 +4,7 @@
  */
 const kcalFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 const gramsFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+const nutrientFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 const percentFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 
 /** `1108.4` → `'1.108 kcal'` */
@@ -19,4 +20,9 @@ export function formatGrams(value: number): string {
 /** `55.4` → `'55%'` (recebe o percentual, não a fração) */
 export function formatPercent(value: number): string {
   return `${percentFormat.format(value)}%`;
+}
+
+/** Micronutriente com até 2 casas: `0.024, 'mg'` → `'0,02 mg'`; `4, 'µg'` → `'4 µg'` */
+export function formatNutrient(value: number, unit: string): string {
+  return `${nutrientFormat.format(value)} ${unit}`;
 }

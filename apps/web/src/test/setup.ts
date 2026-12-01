@@ -1,7 +1,11 @@
 import 'fake-indexeddb/auto';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { server } from './server';
+
+// As rotas são `lazy`: a primeira visita a uma tela transforma os módulos dela sob demanda, o que
+// passa de 1 s com a máquina ocupada (pnpm test roda os pacotes em paralelo).
+configure({ asyncUtilTimeout: 3000 });
 
 /** Largura simulada da janela; `matchMedia` avalia `min-width`/`max-width` contra ela. */
 let viewportWidth = 390;

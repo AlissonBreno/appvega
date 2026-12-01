@@ -1,8 +1,9 @@
 import { usePrefetchQuery } from '@tanstack/react-query';
 import { addDays, todayLocal } from '@vega/domain';
-import { Outlet, useSearchParams } from 'react-router';
+import { useOutlet, useSearchParams } from 'react-router';
 import { dayQuery, useDay, useDeleteEntry } from '~/api/diary';
 import { Button } from '~/components/ui/shadcn/button';
+import { useDesktop } from '~/hooks/use-desktop';
 import { useOnline } from '~/hooks/use-online';
 import { DailyProgress } from './daily-progress';
 import { isIsoDay, longDate } from './dates';
@@ -16,6 +17,11 @@ export function Component() {
   const date = requested && isIsoDay(requested) ? requested : today;
 
   const online = useOnline();
+  // O fluxo da refeição (/refeicao/:mealId/...) é rota filha do Início: abre sobre esta tela
+  // (diálogo no desktop, tela cheia no celular). No celular a Home fica inerte por baixo.
+  const flow = useOutlet();
+  const desktop = useDesktop();
+  const covered = flow !== null && !desktop;
   const { data, isPending, isError, refetch } = useDay(date);
   const remove = useDeleteEntry(date);
   // Ontem e amanhã ficam prontos para a troca de dia.
@@ -25,7 +31,8 @@ export function Component() {
   const meals = data?.meals.filter((meal) => !meal.archived || meal.entries.length > 0) ?? [];
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+    <>
+    <div inert={covered} className="mx-auto flex max-w-2xl flex-col gap-4">
       <h1 className="text-2xl font-bold">{longDate(date)}</h1>
       <WeekSelector date={date} today={today} />
       {data ? (
@@ -58,9 +65,8 @@ export function Component() {
           </Button>
         </div>
       ) : null}
-      {/* O fluxo de refeição (/refeicao/:mealId/...) é rota filha do Início: abre sobre esta tela
-          (diálogo no desktop, tela cheia no mobile). */}
-      <Outlet />
     </div>
+    {flow}
+    </>
   );
 }
