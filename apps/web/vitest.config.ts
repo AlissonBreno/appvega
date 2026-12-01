@@ -26,6 +26,11 @@ export default defineConfig((env) =>
         include: ['src/**/*.test.{ts,tsx}'],
         setupFiles: ['src/test/setup.ts'],
         restoreMocks: true,
+        // O padrão do Vitest é um worker por núcleo menos um: com a máquina ocupada, cada jsdom
+        // recebe uma fatia pequena de CPU e a primeira renderização de um arquivo (rota, refresh,
+        // /me e a consulta da tela pelo MSW) passa da espera de 1 s do `findBy*`. Metade dos
+        // núcleos deixa folga para o processo principal e o resto da máquina, custando ~15% de tempo.
+        maxWorkers: '50%',
         // Processado pelo Vite (e não importado direto pelo Node) para os aliases valerem.
         server: { deps: { inline: ['msw'] } },
       },
