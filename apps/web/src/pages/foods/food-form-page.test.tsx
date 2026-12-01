@@ -127,6 +127,44 @@ describe('Alimento próprio', () => {
     await waitFor(() => expect(field('Emoji').value).toBe('🍌'));
   });
 
+  it('a sugestão que chega oferece "Usar 🍌" (sem perder o foco) e aplica ao tocar', async () => {
+    serve();
+    renderWithSession('/alimentos/novo');
+    await screen.findByRole('heading', { level: 1, name: 'Novo alimento' });
+
+    type('Emoji', '🍓');
+    type('Nome', 'Banana prata');
+    const use = await screen.findByRole('button', { name: 'Usar o emoji sugerido 🍌' });
+    fireEvent.click(use);
+    expect(field('Emoji').value).toBe('🍌');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Usar o emoji sugerido/ })).toBeNull(),
+    );
+  });
+
+  it('emoji em branco ao salvar usa a sugestão do nome (e a dica diz qual)', async () => {
+    const calls = serve();
+    renderWithSession('/alimentos/novo');
+    await screen.findByRole('heading', { level: 1, name: 'Novo alimento' });
+
+    // Sem perder o foco do nome: o emoji continua em branco.
+    type('Nome', 'Banana prata');
+    expect(await screen.findByText('Um emoji. Em branco, usamos 🍌.')).toBeTruthy();
+    expect(field('Emoji').value).toBe('');
+    fillMacros({ kcal: '98', carb: '26', protein: '1,3', fat: '0,1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(calls.posts).toHaveLength(1));
+    expect(calls.posts[0]?.emoji).toBe('🍌');
+  });
+
+  it('nome já preenchido (?nome=) recebe a sugestão sem precisar perder o foco', async () => {
+    serve();
+    renderWithSession('/alimentos/novo?nome=Banana%20prata');
+    await screen.findByRole('heading', { level: 1, name: 'Novo alimento' });
+    expect(field('Nome').value).toBe('Banana prata');
+    await waitFor(() => expect(field('Emoji').value).toBe('🍌'));
+  });
+
   it('um emoji já escolhido pelo usuário não é sobrescrito pela sugestão', async () => {
     serve();
     renderWithSession('/alimentos/novo');

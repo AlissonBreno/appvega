@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EmojiSuggestion } from '@vega/domain';
 import { useEffect, useRef } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
@@ -35,6 +35,12 @@ type SuggestOptions = {
 export function useEmojiSuggestionOnBlur({ name, canApply, apply, applyInitially = false }: SuggestOptions) {
   const client = useQueryClient();
   const { data } = useEmojiSuggestion(name);
+  // Observa a chave exata do nome atual (sem buscar): a resposta com espera, quando chega para
+  // este nome, re-renderiza com ela. Nunca a sugestão de um nome anterior.
+  const { data: exact } = useQuery<EmojiSuggestion>({
+    queryKey: queryKeys.emoji(name.trim()),
+    queryFn: skipToken,
+  });
   const pending = useRef(applyInitially);
 
   const suggestionFor = (value: string) =>
@@ -60,7 +66,7 @@ export function useEmojiSuggestionOnBlur({ name, canApply, apply, applyInitially
     else pending.current = true;
   };
 
-  return { suggested: suggestionFor(name), onNameFocus, onNameBlur };
+  return { suggested: exact?.emoji, onNameFocus, onNameBlur };
 }
 
 type FieldProps = {
