@@ -24,6 +24,17 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * Um refresh terminou depois de a sessão mudar (logout ou novo login): o token dele foi
+ * descartado. Não é um 401: a sessão atual continua valendo e não é dada como expirada.
+ */
+export class SessionChangedError extends Error {
+  override readonly name = 'SessionChangedError';
+  constructor() {
+    super('A sessão mudou durante a renovação');
+  }
+}
+
 export type ApiInit = Omit<RequestInit, 'body'> & {
   /** Corpo serializado como JSON (com `Content-Type: application/json`). */
   json?: unknown;
@@ -112,8 +123,8 @@ let refreshing: Promise<void> | null = null;
  * Renova o token de acesso pelo cookie de refresh. Uma só renovação em andamento por aba: quem
  * chama durante uma renovação recebe a mesma promise (o servidor gira o refresh token a cada uso).
  * O `signal` (por exemplo, um tempo limite) vale para a renovação que esta chamada iniciar.
- * Lança `ApiRequestError` (401: sem sessão, ou sessão trocada durante a renovação) ou
- * `NetworkError`.
+ * Lança `ApiRequestError` (401: sem sessão), `NetworkError` ou `SessionChangedError` (a sessão
+ * mudou durante a renovação e o token novo foi descartado).
  */
 export function refreshOnce(signal?: AbortSignal): Promise<void> {
   if (refreshing) return refreshing;
@@ -122,7 +133,7 @@ export function refreshOnce(signal?: AbortSignal): Promise<void> {
     .then((body) => {
       // Logout ou login durante a renovação: o token novo não vale mais para esta aba.
       if (generation !== startedAt) {
-        throw new ApiRequestError(401, 'UNAUTHORIZED', 'Sessão encerrada durante a renovação');
+        throw new SessionChangedError();
       }
       accessToken = body.accessToken;
     })
@@ -192,20 +203,28 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
     if (!isUnauthorized(error) || SESSION_PATHS.has(path.split('?')[0] ?? path)) throw error;
   }
 
+  // Só expira a sessão em que o 401 aconteceu: se um login (ou logout) a trocou nesse meio tempo,
+  // o 401 é da sessão antiga e a atual continua valendo.
+  const expireIfUnchanged = (error: unknown, startedAt: number) => {
+    if (isUnauthorized(error) && generation === startedAt) expireSession();
+  };
+
   // Outra chamada pode já ter renovado o token depois que esta saiu: aí só repete.
   if (accessToken === sent) {
+    const startedAt = generation;
     try {
       await refreshOnce();
     } catch (error) {
-      if (isUnauthorized(error)) expireSession();
+      expireIfUnchanged(error, startedAt);
       throw error;
     }
   }
 
+  const retriedAt = generation;
   try {
     return await request<T>(path, init, accessToken);
   } catch (error) {
-    if (isUnauthorized(error)) expireSession();
+    expireIfUnchanged(error, retriedAt);
     throw error;
   }
 }

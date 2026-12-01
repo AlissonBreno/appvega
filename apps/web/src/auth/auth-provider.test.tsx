@@ -18,7 +18,7 @@ import { RequireAuth } from './require-auth';
 import { useAuth } from './use-auth';
 
 function Protected() {
-  const { status, me: user, logout } = useAuth();
+  const { status, me: user, login, logout } = useAuth();
   return (
     <>
       <h1>Área protegida</h1>
@@ -26,6 +26,15 @@ function Protected() {
       <p data-testid="name">{user?.name}</p>
       <button type="button" onClick={() => void logout()}>
         Sair
+      </button>
+      <button
+        type="button"
+        onClick={() => void login({ email: me.email, password: 'segredo123' })}
+      >
+        Entrar de novo
+      </button>
+      <button type="button" onClick={() => void apiFetch('/dados').catch(() => {})}>
+        Carregar
       </button>
     </>
   );
@@ -292,5 +301,59 @@ describe('AuthProvider', () => {
       expect(await screen.findByRole('heading', { name: 'Tela de login' })).toBeTruthy();
       expect(router.state.location.pathname).toBe('/login');
     });
+  });
+
+  it('se apagar os dados locais falhar, o logout ainda leva ao login', async () => {
+    const { router } = renderWithSession('/', { routes: testRoutes });
+    server.use(http.post('*/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })));
+    expect(await screen.findByRole('heading', { name: 'Área protegida' })).toBeTruthy();
+    vi.spyOn(appPersister, 'removeClient').mockRejectedValue(new Error('IndexedDB indisponível'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sair' }));
+
+    expect(await screen.findByRole('heading', { name: 'Tela de login' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
+  it('um refresh descartado por um login concorrente não encerra a sessão nova', async () => {
+    renderWithSession('/', { routes: testRoutes });
+    expect(await screen.findByRole('heading', { name: 'Área protegida' })).toBeTruthy();
+
+    const gate = deferred();
+    let refreshes = 0;
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get('*/api/v1/dados', ({ request }) => {
+        const auth = request.headers.get('Authorization');
+        seen.push(auth);
+        return auth === 'Bearer token-do-login'
+          ? HttpResponse.json({ ok: true })
+          : HttpResponse.json(
+              { error: { code: 'UNAUTHORIZED', message: 'Sessão inválida' } },
+              { status: 401 },
+            );
+      }),
+      http.post('*/api/v1/auth/refresh', async () => {
+        refreshes++;
+        await gate.promise;
+        return HttpResponse.json({ accessToken: 'token-do-refresh' });
+      }),
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json({ accessToken: 'token-do-login', user: me }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Carregar' }));
+    await waitFor(() => expect(refreshes).toBe(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar de novo' }));
+    await waitFor(() => expect(localStorage.getItem('vega:last-user')).toBe(me.id));
+    act(() => gate.resolve());
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(screen.getByTestId('status').textContent).toBe('authenticated');
+    expect(screen.getByRole('heading', { name: 'Área protegida' })).toBeTruthy();
+    seen.length = 0;
+    await apiFetch('/dados');
+    expect(seen).toEqual(['Bearer token-do-login']);
   });
 });

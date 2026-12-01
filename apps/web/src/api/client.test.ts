@@ -7,6 +7,7 @@ import {
   ApiRequestError,
   NetworkError,
   onSessionExpired,
+  SessionChangedError,
   setAccessToken,
 } from './client';
 
@@ -129,12 +130,17 @@ describe('apiFetch com sessão', () => {
     );
     setAccessToken('velho');
 
+    const expired = vi.fn();
+    const unsubscribe = onSessionExpired(expired);
     const pending = apiFetch('/me').catch((e: unknown) => e);
     await vi.waitFor(() => expect(refreshes).toBe(1));
     setAccessToken(null); // logout enquanto o refresh está em andamento
     gate.resolve();
 
-    expect(await pending).toMatchObject({ status: 401 });
+    // Refresh descartado: a chamada falha sem dar a sessão (já trocada) como expirada.
+    expect(await pending).toBeInstanceOf(SessionChangedError);
+    unsubscribe();
+    expect(expired).not.toHaveBeenCalled();
     expect(seen).not.toContain('Bearer novo');
     await apiFetch('/ping');
     expect(pings).toEqual([null]);

@@ -9,6 +9,7 @@ import {
   getSessionGeneration,
   onSessionExpired,
   refreshOnce,
+  SessionChangedError,
   setAccessToken,
   withTimeout,
 } from '~/api/client';
@@ -41,6 +42,8 @@ async function bootstrap(client: QueryClient, timeoutMs: number): Promise<Bootst
     });
     return { status: 'authenticated', me };
   } catch (error) {
+    // A sessão mudou durante a abertura (um login concorrente): ele decide o status.
+    if (error instanceof SessionChangedError) return { status: 'anonymous' };
     if (error instanceof ApiRequestError && error.status === 401) {
       // Só limpa o token se nada mudou desde o início (um login concorrente prevalece).
       if (getSessionGeneration() === startedAt) setAccessToken(null);
@@ -118,9 +121,15 @@ export function AuthProvider({
     // As telas protegidas saem já (sem ir para o login), para não buscarem de novo durante a limpeza;
     // o login só aparece depois de o cache e o IndexedDB serem apagados.
     flushSync(() => setStatus('signing-out'));
-    await clearLocalData(client);
-    setStatus('anonymous');
-    await navigate('/login', { replace: true });
+    try {
+      await clearLocalData(client);
+    } catch {
+      // IndexedDB bloqueado ou indisponível (modo privado): o cache em memória já foi limpo e
+      // o próximo login de outro usuário limpa de novo (`rememberUser`). Sai mesmo assim.
+    } finally {
+      setStatus('anonymous');
+      await navigate('/login', { replace: true });
+    }
   };
 
   return (
