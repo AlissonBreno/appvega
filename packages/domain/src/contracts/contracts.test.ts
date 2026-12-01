@@ -7,6 +7,7 @@ import {
   FoodSearchQuerySchema,
   GoalsQuerySchema,
   LoginBodySchema,
+  UpsertFoodBodySchema,
   PostGoalsBodySchema,
   type MacrosSchema,
 } from './index.js';
@@ -36,6 +37,29 @@ describe('contratos da API', () => {
     expect(
       CreateBatchBodySchema.safeParse({ ...base, items: [{ foodId: id, grams: 1 }] }).success,
     ).toBe(true);
+  });
+
+  it('CreateBatchBody aceita até 50 itens', () => {
+    const base = { id, mealId: id };
+    const items = (n: number) => Array.from({ length: n }, () => ({ foodId: id, grams: 100 }));
+    expect(CreateBatchBodySchema.safeParse({ ...base, items: items(50) }).success).toBe(true);
+    expect(CreateBatchBodySchema.safeParse({ ...base, items: items(51) }).success).toBe(false);
+  });
+
+  it('UpsertFoodBody limita os valores por 100 g (kcal até 900, gramas até 100)', () => {
+    const food = { name: 'Bolo', emoji: '🍰', kcal: 900, carbG: 100, proteinG: 100, fatG: 100 };
+    expect(UpsertFoodBodySchema.safeParse({ ...food, fiberG: 100 }).success).toBe(true);
+    for (const over of [
+      { kcal: 901 },
+      { carbG: 101 },
+      { proteinG: 101 },
+      { fatG: 101 },
+      { fiberG: 101 },
+    ]) {
+      expect(UpsertFoodBodySchema.safeParse({ ...food, ...over }).success, JSON.stringify(over)).toBe(
+        false,
+      );
+    }
   });
 
   it('ChangePasswordBody rejeita senha nova de 7 caracteres', () => {

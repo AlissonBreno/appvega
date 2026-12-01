@@ -34,11 +34,13 @@ export type FoodSearchQuery = z.infer<typeof FoodSearchQuerySchema>;
 export const UpsertFoodBodySchema = z.object({
   name: z.string().trim().min(1).max(120),
   emoji: z.string().min(1),
-  kcal: z.number().min(0),
-  carbG: z.number().min(0),
-  proteinG: z.number().min(0),
-  fatG: z.number().min(0),
-  fiberG: z.number().min(0).optional(),
+  // Valores por 100 g: limites físicos que também garantem que uma porção de 5000 g
+  // caiba nas colunas Decimal(6,1) dos registros (900 kcal × 50 = 45000).
+  kcal: z.number().min(0).max(900),
+  carbG: z.number().min(0).max(100),
+  proteinG: z.number().min(0).max(100),
+  fatG: z.number().min(0).max(100),
+  fiberG: z.number().min(0).max(100).optional(),
   nutrients: z.record(z.string(), z.number().min(0)).optional(),
 });
 export type UpsertFoodBody = z.infer<typeof UpsertFoodBodySchema>;

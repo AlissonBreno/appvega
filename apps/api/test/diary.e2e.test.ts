@@ -279,13 +279,16 @@ describe('/api/v1/days e /api/v1/entries', () => {
       // `.then` dispara a requisição do supertest sem esperá-la.
       const post = postBatch('2026-11-30', batch).then((r) => r);
       // Espera o INSERT do POST ficar bloqueado esperando a outra transação.
-      for (let i = 0; i < 200; i++) {
+      let blocked = false;
+      for (let i = 0; i < 200 && !blocked; i++) {
         const [row] = await ctx.prisma.$queryRaw<{ waiting: number }[]>`
           SELECT count(*)::int AS waiting FROM pg_stat_activity
-          WHERE wait_event_type = 'Lock' AND query ILIKE '%INSERT INTO%batches%'`;
-        if (row && row.waiting > 0) break;
-        await new Promise((r) => setTimeout(r, 25));
+          WHERE datname = current_database()
+            AND wait_event_type = 'Lock' AND query ILIKE '%INSERT INTO%batches%'`;
+        blocked = (row?.waiting ?? 0) > 0;
+        if (!blocked) await new Promise((r) => setTimeout(r, 25));
       }
+      expect(blocked).toBe(true);
       release();
       await other;
 
@@ -296,6 +299,37 @@ describe('/api/v1/days e /api/v1/entries', () => {
         entries: [{ foodId: arroz, grams: 100, kcal: 124 }],
       });
       expect(await counts()).toEqual({ batches: 1, entries: 1 });
+    });
+
+    it('mais de 50 itens: 400', async () => {
+      const meal = await firstMeal();
+      const items = Array.from({ length: 51 }, () => ({ foodId: arroz, grams: 10 }));
+      const res = await postBatch('2026-11-30', { id: newId(), mealId: meal.id, items });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION');
+      expect(await counts()).toEqual({ batches: 0, entries: 0 });
+    });
+
+    it('5000 g de um alimento no limite (900 kcal, 100 g de macros) cabe na coluna: 201', async () => {
+      const food = await ctx.http
+        .post('/api/v1/foods')
+        .set(auth(tokenA))
+        .send({ name: 'Limite', emoji: '🧪', kcal: 900, carbG: 100, proteinG: 100, fatG: 100 });
+      expect(food.status).toBe(201);
+      const meal = await firstMeal();
+      const res = await postBatch('2026-11-30', {
+        id: newId(),
+        mealId: meal.id,
+        items: [{ foodId: food.body.id, grams: 5000 }],
+      });
+      expect(res.status).toBe(201);
+      expect((res.body as BatchResponse).entries[0]).toMatchObject({
+        grams: 5000,
+        kcal: 45000,
+        carbG: 5000,
+        proteinG: 5000,
+        fatG: 5000,
+      });
     });
 
     it('falha atômica: segundo item inválido responde 422 com o índice e nada é gravado', async () => {

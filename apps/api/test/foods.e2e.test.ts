@@ -181,6 +181,14 @@ describe('/api/v1/foods', () => {
     expect(res.status).toBe(400);
   });
 
+  it('POST com valores por 100 g acima do limite: 400 VALIDATION', async () => {
+    for (const over of [{ kcal: 901 }, { fatG: 101 }]) {
+      const res = await ctx.http.post('/api/v1/foods').set(auth(tokenA)).send({ ...ownFood, ...over });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION');
+    }
+  });
+
   it('GET /foods/:id devolve o detalhe da TACO', async () => {
     const id = await tacoId('Arroz, integral, cozido');
     const res = await ctx.http.get(`/api/v1/foods/${id}`).set(auth(tokenA));

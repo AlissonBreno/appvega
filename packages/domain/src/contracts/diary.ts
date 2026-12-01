@@ -32,7 +32,7 @@ export type Day = z.infer<typeof DaySchema>;
 export const CreateBatchBodySchema = z.object({
   id: z.uuid(),
   mealId: z.uuid(),
-  items: z.array(z.object({ foodId: z.uuid(), grams: gramsSchema })).min(1),
+  items: z.array(z.object({ foodId: z.uuid(), grams: gramsSchema })).min(1).max(50),
 });
 export type CreateBatchBody = z.infer<typeof CreateBatchBodySchema>;
 
