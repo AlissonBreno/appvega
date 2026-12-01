@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatGrams, formatKcal, formatKcalPrecise, formatNutrient, formatPercent } from './format';
+import {
+  formatDay,
+  formatGrams,
+  formatKcal,
+  formatKcalPrecise,
+  formatKg,
+  formatNutrient,
+  formatPercent,
+  formatPerKg,
+} from './format';
 
 describe('format (pt-BR)', () => {
   it('kcal sem casas decimais e com separador de milhar', () => {
@@ -23,5 +32,18 @@ describe('format (pt-BR)', () => {
   it('micronutriente com até 2 casas e a unidade', () => {
     expect(formatNutrient(0.024, 'mg')).toBe('0,02 mg');
     expect(formatNutrient(1234.5, 'mg')).toBe('1.234,5 mg');
+  });
+
+  it('peso com até 1 casa: 72.4 → "72,4 kg"', () => {
+    expect(formatKg(72.4)).toBe('72,4 kg');
+    expect(formatKg(80)).toBe('80 kg');
+  });
+
+  it('gramas por kg com 1 casa: 1.25 já arredondado → "1,3 g/kg"', () => {
+    expect(formatPerKg(1.3)).toBe('1,3 g/kg');
+  });
+
+  it('dia AAAA-MM-DD → "30/11/2026", sem depender do fuso', () => {
+    expect(formatDay('2026-11-30')).toBe('30/11/2026');
   });
 });

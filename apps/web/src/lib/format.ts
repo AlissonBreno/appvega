@@ -31,3 +31,20 @@ export function formatPercent(value: number): string {
 export function formatNutrient(value: number, unit: string): string {
   return `${nutrientFormat.format(value)} ${unit}`;
 }
+
+/** Peso com até 1 casa: `72.4` → `'72,4 kg'` */
+export function formatKg(value: number): string {
+  return `${gramsFormat.format(value)} kg`;
+}
+
+/** Gramas por kg de peso, com até 1 casa: `1.3` → `'1,3 g/kg'` */
+export function formatPerKg(value: number): string {
+  return `${gramsFormat.format(value)} g/kg`;
+}
+
+const dayFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' });
+
+/** Dia `AAAA-MM-DD` (já local) → `'30/11/2026'`, formatado em UTC para não mudar de dia. */
+export function formatDay(day: string): string {
+  return dayFormat.format(new Date(`${day}T00:00:00Z`));
+}
