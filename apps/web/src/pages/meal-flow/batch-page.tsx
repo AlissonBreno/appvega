@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ApiRequestError, NetworkError } from '~/api/client';
-import { useConfirmBatch } from '~/api/diary';
+import { useConfirmBatch, useIsConfirmingBatch } from '~/api/diary';
 import { Button, buttonVariants } from '~/components/ui/shadcn/button';
 import { Input } from '~/components/ui/shadcn/input';
 import { useOnline } from '~/hooks/use-online';
@@ -43,9 +43,11 @@ type RowProps = {
   error: string | undefined;
   onChange: (text: string) => void;
   onRemove: () => void;
+  /** Confirmação em andamento: nada muda até a resposta. */
+  locked: boolean;
 };
 
-function BatchRow({ item, text, error, onChange, onRemove }: RowProps) {
+function BatchRow({ item, text, error, onChange, onRemove, locked }: RowProps) {
   const rangeId = useId();
   const errorId = useId();
   const grams = parsePortion(text);
@@ -67,6 +69,7 @@ function BatchRow({ item, text, error, onChange, onRemove }: RowProps) {
             inputMode="decimal"
             autoComplete="off"
             value={text}
+            disabled={locked}
             onChange={(event) => onChange(event.target.value)}
             aria-invalid={grams === null || error !== undefined}
             aria-describedby={`${rangeId} ${errorId}`}
@@ -84,6 +87,7 @@ function BatchRow({ item, text, error, onChange, onRemove }: RowProps) {
           variant="ghost"
           size="icon"
           aria-label={`Remover ${item.name}`}
+          disabled={locked}
           onClick={onRemove}
         >
           <Trash2 aria-hidden="true" />
@@ -110,7 +114,11 @@ export function Component() {
   const allowExit = useAllowExit();
   const navigate = useNavigate();
   const online = useOnline();
-  const confirm = useConfirmBatch(date);
+  // Sucesso no nível da mutação: libera a saída e limpa o lote mesmo se esta tela já tiver saído.
+  const confirm = useConfirmBatch(date, () => {
+    allowExit();
+    clear();
+  });
   const totalsId = useId();
 
   // Texto de cada campo enquanto o usuário digita (o lote só guarda gramas válidas).
@@ -122,7 +130,8 @@ export function Component() {
   const textOf = (item: BatchItem) => drafts[item.key] ?? portionText(item.grams);
   const invalid = items.some((item) => parsePortion(textOf(item)) === null);
   const totals = sumMacros(items.map((item) => scalePer100(item.per100, item.grams)));
-  const pending = confirm.isPending;
+  const confirming = useIsConfirmingBatch(date, batchId);
+  const pending = confirm.isPending || confirming;
 
   const change = (item: BatchItem, text: string) => {
     setDrafts((current) => ({ ...current, [item.key]: text }));
@@ -157,11 +166,7 @@ export function Component() {
         })),
       },
       {
-        onSuccess: () => {
-          allowExit();
-          clear();
-          void navigate(dayHref(date));
-        },
+        onSuccess: () => void navigate(dayHref(date)),
         onError: (cause) => {
           sending.current = false;
           setError(describeError(cause, sent));
@@ -188,6 +193,7 @@ export function Component() {
                 error={error?.items[item.key]}
                 onChange={(text) => change(item, text)}
                 onRemove={() => drop(item)}
+                locked={pending}
               />
             ))}
           </ul>
@@ -230,9 +236,18 @@ export function Component() {
       >
         Confirmar lote
       </Button>
-      <Link to={searchHref} className={buttonVariants({ variant: 'ghost', className: 'self-start' })}>
-        {items.length === 0 ? 'Buscar alimentos' : 'Adicionar mais'}
-      </Link>
+      {pending ? (
+        <Button type="button" variant="ghost" disabled className="self-start">
+          Adicionar mais
+        </Button>
+      ) : (
+        <Link
+          to={searchHref}
+          className={buttonVariants({ variant: 'ghost', className: 'self-start' })}
+        >
+          {items.length === 0 ? 'Buscar alimentos' : 'Adicionar mais'}
+        </Link>
+      )}
     </>
   );
 }

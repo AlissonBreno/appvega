@@ -1,5 +1,6 @@
 import {
   queryOptions,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -59,6 +60,7 @@ function useOptimisticDayMutation<TVars, TData>(
   date: string,
   mutationFn: (vars: TVars) => Promise<TData>,
   update: (day: Day, vars: TVars) => Day,
+  onSuccess?: (data: TData, vars: TVars) => void,
 ) {
   const client = useQueryClient();
   const key = queryKeys.day(date);
@@ -71,6 +73,8 @@ function useOptimisticDayMutation<TVars, TData>(
       if (previous) client.setQueryData<Day>(key, update(previous, vars));
       return { previous };
     },
+    // No nível da mutação (e não do `mutate`): roda mesmo se a tela que confirmou já saiu.
+    onSuccess,
     onError: (_error, _vars, result) => {
       if (result?.previous) client.setQueryData<Day>(key, result.previous);
     },
@@ -90,7 +94,14 @@ export type ConfirmBatchItem = CreateBatchBody['items'][number] & {
 };
 export type ConfirmBatchInput = Omit<CreateBatchBody, 'items'> & { items: ConfirmBatchItem[] };
 
-export const useConfirmBatch = (date: string) =>
+/**
+ * Confirma um lote. `onSuccess` fica na própria mutação: roda mesmo que a tela do lote desmonte
+ * antes da resposta (o `onSuccess` de `mutate()` não rodaria).
+ */
+export const useConfirmBatch = (
+  date: string,
+  onSuccess?: (data: BatchResponse, vars: ConfirmBatchInput) => void,
+) =>
   useOptimisticDayMutation<ConfirmBatchInput, BatchResponse>(
     date,
     ({ id, mealId, items }) =>
@@ -121,7 +132,17 @@ export const useConfirmBatch = (date: string) =>
               ),
             ],
       ),
+    onSuccess,
   );
+
+/** Há uma confirmação deste lote em andamento (vista de qualquer tela, montada ou não)? */
+export const useIsConfirmingBatch = (date: string, batchId: string | null): boolean =>
+  useIsMutating({
+    mutationKey: queryKeys.day(date),
+    predicate: (mutation) =>
+      batchId !== null &&
+      (mutation.state.variables as Partial<ConfirmBatchInput> | undefined)?.id === batchId,
+  }) > 0;
 
 export type UpdateEntryInput = { id: string; grams: number };
 

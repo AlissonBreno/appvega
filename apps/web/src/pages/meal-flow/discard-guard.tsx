@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { matchPath, useBlocker, type Location } from 'react-router';
+import { useIsConfirmingBatch } from '~/api/diary';
 import { Button } from '~/components/ui/shadcn/button';
 import { isIsoDay } from '~/pages/home/dates';
 import { useBatchActions, useBatchState } from './batch-context';
@@ -31,21 +32,28 @@ function staysInFlow(next: Location, date: string, mealId: string): boolean {
   return (requested && isIsoDay(requested) ? requested : todayLocal()) === date;
 }
 
+/** Ida forçada ao login (sessão expirada ou logout): passa sem perguntar; o lote fica salvo. */
+const isLogin = (next: Location): boolean => next.pathname === '/login';
+
 /**
  * Proteção do lote (spec §9, D2): com itens, sair do fluxo da refeição — fechar, Esc, voltar do
  * navegador ou qualquer link — pede "Descartar o lote?" na própria tela. "Continuar" fica no
  * fluxo; "Descartar" limpa o lote e segue para onde ia. Entre as telas do fluxo não pergunta.
+ * Com a confirmação em andamento, nenhuma navigação sai da tela (nem dentro do fluxo) e não há
+ * "Descartar": o POST gravaria o lote de qualquer jeito.
  */
 export function DiscardGuard({ children }: { children: ReactNode }) {
   const { date, mealId } = useFlow();
-  const { items } = useBatchState();
+  const { batchId, items } = useBatchState();
   const { clear } = useBatchActions();
+  const confirming = useIsConfirmingBatch(date, batchId);
   // Depois de confirmar o lote, a saída para a Home não pergunta (o clear() ainda não renderizou).
   const exitAllowed = useRef(false);
-  const blocker = useBlocker(
-    ({ nextLocation }) =>
-      items.length > 0 && !exitAllowed.current && !staysInFlow(nextLocation, date, mealId),
-  );
+  const blocker = useBlocker(({ nextLocation }) => {
+    if (exitAllowed.current || isLogin(nextLocation)) return false;
+    if (confirming) return true;
+    return items.length > 0 && !staysInFlow(nextLocation, date, mealId);
+  });
   const blocked = blocker.state === 'blocked';
 
   const titleId = useId();
@@ -99,20 +107,24 @@ export function DiscardGuard({ children }: { children: ReactNode }) {
           className="flex flex-col gap-3 rounded-xl border border-border bg-surface-nested/60 p-4"
         >
           <p id={titleId} className="text-base font-semibold text-text">
-            Descartar o lote?
+            {confirming ? 'Confirmando o lote…' : 'Descartar o lote?'}
           </p>
           <p id={descriptionId} className="text-sm text-text-muted">
-            {items.length === 1
-              ? 'O item ainda não confirmado será perdido.'
-              : `Os ${items.length} itens ainda não confirmados serão perdidos.`}
+            {confirming
+              ? 'Aguarde: o lote está sendo salvo e a tela muda sozinha quando terminar.'
+              : items.length === 1
+                ? 'O item ainda não confirmado será perdido.'
+                : `Os ${items.length} itens ainda não confirmados serão perdidos.`}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button ref={keepRef} type="button" onClick={keep} onKeyDown={onKeyDown}>
               Continuar
             </Button>
-            <Button type="button" variant="destructive" onClick={discard} onKeyDown={onKeyDown}>
-              Descartar
-            </Button>
+            {confirming ? null : (
+              <Button type="button" variant="destructive" onClick={discard} onKeyDown={onKeyDown}>
+                Descartar
+              </Button>
+            )}
           </div>
         </div>
       ) : null}
