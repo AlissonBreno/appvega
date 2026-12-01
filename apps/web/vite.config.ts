@@ -48,6 +48,11 @@ const pwa = () =>
       navigateFallback: 'index.html',
       navigateFallbackDenylist: [/^\/api\//],
       cleanupOutdatedCaches: true,
+      // Com `injectRegister: 'script'` o plugin não liga isto (só no 'auto'): sem eles, o app
+      // instalado continua na versão antiga até todas as janelas fecharem. Garantido no build por
+      // scripts/check-sw-update.mjs.
+      skipWaiting: true,
+      clientsClaim: true,
     },
   });
 

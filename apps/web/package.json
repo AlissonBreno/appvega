@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/check-inline-code.mjs",
+    "build": "vite build && node scripts/check-inline-code.mjs && node scripts/check-sw-update.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "size": "node scripts/initial-js-size.mjs",
-    "check:inline": "node scripts/check-inline-code.mjs"
+    "check:inline": "node scripts/check-inline-code.mjs",
+    "check:sw": "node scripts/check-sw-update.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
