@@ -27,6 +27,14 @@
   --protein: #10b37d;
   --fat: #f2c614;
   --on-accent: #020617;
+  /*
+   * Derivados para texto e indicadores (as cores da marca acima ficam intactas):
+   * no tema claro, #10b37d e #ff5878 não atingem 4,5:1 sobre fundos claros.
+   * Conferidos pelo src/styles/contrast.test.ts.
+   */
+  --primary-text: #046c4e;
+  --danger-text: #a3123a;
+  --focus-ring: #047857;
 
   --background: #f5f5f5;
   --surface: #ffffff;
@@ -34,6 +42,7 @@
   --text: #0f172a;
   --text-muted: #475569;
   --border: #e2e8f0;
+  --control-border: #64748b;
 
   --foreground: var(--text);
   --card: var(--surface);
@@ -47,8 +56,8 @@
   --accent: var(--surface-nested);
   --accent-foreground: var(--text);
   --destructive: var(--danger);
-  --input: var(--border);
-  --ring: var(--primary);
+  --input: var(--control-border);
+  --ring: var(--focus-ring);
 
   color-scheme: light;
 }
@@ -60,7 +69,10 @@
   --text: #f8fafc;
   --text-muted: #94a3b8;
   --border: #1e293b;
-  --input: #334155;
+  --control-border: #7c8aa0;
+  --primary-text: #10b37d;
+  --danger-text: #ffa3b4;
+  --focus-ring: #10b37d;
 
   color-scheme: dark;
 }
@@ -76,6 +88,8 @@
   --color-secondary: var(--secondary);
   --color-tertiary: var(--tertiary);
   --color-danger: var(--danger);
+  --color-primary-text: var(--primary-text);
+  --color-danger-text: var(--danger-text);
   --color-carb: var(--carb);
   --color-protein: var(--protein);
   --color-fat: var(--fat);
@@ -106,7 +120,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
 
   body {
