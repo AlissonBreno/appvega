@@ -57,5 +57,13 @@ describe('GET /api/v1/health', () => {
       .send(body);
 
     expect(res.status).toBe(413);
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('envia cache-control no-store também em rotas inexistentes (404)', async () => {
+    const res = await ctx.http.get('/api/v1/does-not-exist');
+
+    expect(res.status).toBe(404);
+    expect(res.headers['cache-control']).toBe('no-store');
   });
 });
