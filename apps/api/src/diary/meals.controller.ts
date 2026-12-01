@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import {
   type CreateMealBody,
   CreateMealBodySchema,
@@ -59,6 +59,7 @@ export class MealsController {
   }
 
   @Post(':id/archive')
+  @HttpCode(200)
   archive(
     @CurrentUser() userId: string,
     @Param('id', new ZodValidationPipe(IdParamSchema)) id: string,
@@ -67,6 +68,7 @@ export class MealsController {
   }
 
   @Post(':id/restore')
+  @HttpCode(200)
   restore(
     @CurrentUser() userId: string,
     @Param('id', new ZodValidationPipe(IdParamSchema)) id: string,

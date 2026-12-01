@@ -381,7 +381,7 @@ describe('/api/v1/days e /api/v1/entries', () => {
     it('refeição arquivada ou de outro usuário: 422', async () => {
       const [m0, m1] = await meals();
       expect((await ctx.http.post(`/api/v1/meals/${m1!.id}/archive`).set(auth(tokenA))).status).toBe(
-        201,
+        200,
       );
       const archived = await postBatch('2026-11-30', {
         id: newId(),
@@ -504,7 +504,7 @@ describe('/api/v1/days e /api/v1/entries', () => {
     });
     expect(res.status).toBe(201);
     expect((await ctx.http.post(`/api/v1/meals/${m1!.id}/archive`).set(auth(tokenA))).status).toBe(
-      201,
+      200,
     );
 
     const withEntry = await getDay('2026-11-30');

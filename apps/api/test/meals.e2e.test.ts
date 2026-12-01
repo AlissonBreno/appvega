@@ -95,7 +95,7 @@ describe('/api/v1/meals', () => {
     const meals = await list();
     for (const m of meals.slice(1)) {
       const r = await ctx.http.post(`/api/v1/meals/${m.id}/archive`).set(auth(tokenA));
-      expect(r.status).toBe(201);
+      expect(r.status).toBe(200);
       expect(r.body.archived).toBe(true);
     }
     const last = await ctx.http.post(`/api/v1/meals/${meals[0]!.id}/archive`).set(auth(tokenA));
@@ -126,7 +126,7 @@ describe('/api/v1/meals', () => {
     const first = meals[0]!;
     await ctx.http.post(`/api/v1/meals/${first.id}/archive`).set(auth(tokenA));
     const restored = await ctx.http.post(`/api/v1/meals/${first.id}/restore`).set(auth(tokenA));
-    expect(restored.status).toBe(201);
+    expect(restored.status).toBe(200);
     expect(restored.body).toMatchObject({ archived: false, position: 4 });
     expect((await list()).at(-1)!.id).toBe(first.id);
 
