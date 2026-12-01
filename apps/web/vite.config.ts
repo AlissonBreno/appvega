@@ -12,6 +12,9 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 
 const FONT_FILE = /\.(woff2?|ttf|otf|eot)$/i;
 
+// O .env fica na raiz do monorepo (o mesmo que a API e o compose leem), não em apps/web.
+const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+
 /**
  * Service worker (spec §9, RNF03): guarda só a casca do app (HTML, JS, CSS, fontes e ícones) para
  * ele abrir sem rede. Os dados offline são do TanStack Query no IndexedDB; o SW nunca guarda
@@ -57,7 +60,8 @@ const pwa = () =>
   });
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  // Só para o proxy do servidor de dev/preview: o `envDir` (import.meta.env) fica como está.
+  const env = loadEnv(mode, REPO_ROOT, 'VITE_');
   const apiTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:3000';
   const proxy = { '/api': { target: apiTarget, changeOrigin: true } };
 
