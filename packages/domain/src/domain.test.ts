@@ -88,6 +88,18 @@ describe('totais e metas', () => {
     expect(w!.diffPct).toBeGreaterThan(5);
     expect(w!.macroKcal).toBe(2003);
   });
+  it('goalsMacroWarning usa a kcal da meta como base (limite de 5%)', () => {
+    const w = goalsMacroWarning({ ...DEFAULT_GOALS, kcal: 2110 });
+    expect(w).not.toBeNull();
+    expect(w!.diffPct).toBeCloseTo(5.07, 1);
+    expect(w!.macroKcal).toBe(2003);
+    expect(goalsMacroWarning({ ...DEFAULT_GOALS, kcal: 2100 })).toBeNull();
+    expect(goalsMacroWarning({ ...DEFAULT_GOALS, kcal: 0 })).toEqual({
+      macroKcal: 2003,
+      diffPct: 100,
+    });
+    expect(goalsMacroWarning({ kcal: 0, carbG: 0, proteinG: 0, fatG: 0 })).toBeNull();
+  });
   it('proteinPerKg', () => {
     expect(proteinPerKg(100, 80)).toBe(1.3);
     expect(proteinPerKg(100, null)).toBeNull();
@@ -109,6 +121,11 @@ describe('refeições', () => {
   it('constantes', () => {
     expect(MAX_ACTIVE_MEALS).toBe(10);
     expect(DEFAULT_MEALS).toHaveLength(4);
-    for (const m of DEFAULT_MEALS) expect(m.name && m.emoji).toBeTruthy();
+    expect(DEFAULT_MEALS).toEqual([
+      { name: 'Café da manhã', emoji: '☕' },
+      { name: 'Almoço', emoji: '🍽️' },
+      { name: 'Café da tarde', emoji: '🥪' },
+      { name: 'Jantar', emoji: '🌙' },
+    ]);
   });
 });
