@@ -1,5 +1,8 @@
-# Uso local apenas. Os serviços `api` e `web` entram depois, no perfil `app`.
+# Uso local apenas. Em produção (Easypanel) cada serviço é separado; veja o spec (D16).
+#   Só o banco (para o `pnpm dev`):     docker compose up -d postgres          (pnpm db:up)
+#   Tudo em Docker, igual à produção:   docker compose --profile app up --build (pnpm stack)
 # As variáveis vêm do .env da raiz (não versionado; veja .env.example).
+# Os scripts de infra/postgres/init/ só rodam com o volume vazio. Para recriar: docker compose down -v
 name: vega
 
 services:
@@ -7,18 +10,52 @@ services:
     image: postgres:17.12
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-vega}
+      # Superusuário só para administração. O POSTGRES_DB fica no padrão (o nome do usuário):
+      # o banco `vega` é criado pelo init, com dono `vega_app`.
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
-      POSTGRES_DB: ${POSTGRES_DB:-vega}
+      VEGA_APP_PASSWORD: ${VEGA_APP_PASSWORD:-}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - vega-postgres:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://vega_app:${VEGA_APP_PASSWORD:-}@postgres:5432/vega?schema=public
+      JWT_SECRET: ${JWT_SECRET:-}
+      TRUST_PROXY_HOPS: "1"
+      COOKIE_SECURE: "false" # http://localhost. Em produção fica o padrão (true).
+      APP_ORIGIN: http://localhost:${WEB_PORT:-8080}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Sem "ports": como em produção, a API só é acessível pela rede interna (pelo web).
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:3000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   vega-postgres:
