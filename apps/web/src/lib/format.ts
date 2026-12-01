@@ -1,0 +1,22 @@
+/**
+ * Formatação pt-BR num único lugar (spec §9 "Dados e desempenho").
+ * Os valores já chegam arredondados pela API/domain; aqui só se escolhe quantas casas mostrar.
+ */
+const kcalFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const gramsFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+const percentFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+
+/** `1108.4` → `'1.108 kcal'` */
+export function formatKcal(value: number): string {
+  return `${kcalFormat.format(value)} kcal`;
+}
+
+/** `26.6` → `'26,6 g'`; `40` → `'40 g'` */
+export function formatGrams(value: number): string {
+  return `${gramsFormat.format(value)} g`;
+}
+
+/** `55.4` → `'55%'` (recebe o percentual, não a fração) */
+export function formatPercent(value: number): string {
+  return `${percentFormat.format(value)}%`;
+}

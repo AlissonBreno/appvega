@@ -1,0 +1,22 @@
+{
+  "extends": "@vega/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "customConditions": ["@vega/source"],
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client", "node"],
+    "paths": { "~/*": ["./src/*"] }
+  },
+  "include": [
+    "src",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "eslint.config.js",
+    "public/theme-init.js"
+  ]
+}
