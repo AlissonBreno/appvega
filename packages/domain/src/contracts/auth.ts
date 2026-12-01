@@ -15,7 +15,7 @@ export const RefreshResponseSchema = z.object({ accessToken: z.string() });
 export type RefreshResponse = z.infer<typeof RefreshResponseSchema>;
 
 export const ChangePasswordBodySchema = z.object({
-  currentPassword: z.string().min(1),
-  newPassword: z.string().min(8),
+  currentPassword: z.string().min(1).max(256),
+  newPassword: z.string().min(8).max(256),
 });
 export type ChangePasswordBody = z.infer<typeof ChangePasswordBodySchema>;

@@ -105,7 +105,12 @@ export class AuthService {
     const tokenHash = hashRefreshToken(raw);
     const now = new Date();
 
+    // Descobre a família para travá-la; o estado que vale é o relido dentro do lock.
+    const found = await this.refreshTokens.findByHash(tokenHash);
+    if (!found) throw invalidSession();
+
     const outcome = await this.prisma.$transaction(async (tx): Promise<RefreshOutcome> => {
+      await this.refreshTokens.lockFamily(found.userId, found.familyId, tx);
       let token = await this.refreshTokens.findByHash(tokenHash, tx);
       if (!token || token.expiresAt <= now) return { ok: false };
 
@@ -118,8 +123,8 @@ export class AuthService {
           });
           return { ok: true, session };
         }
-        // Outra renovação rotacionou este token entre a leitura e o UPDATE: relê o estado
-        // já confirmado e segue a regra de reuso.
+        // Não deveria acontecer com o lock da família; por segurança, relê o estado
+        // confirmado e segue a regra de reuso.
         token = await this.refreshTokens.findByHash(tokenHash, tx);
         if (!token?.revokedAt) return { ok: false };
       }
@@ -146,7 +151,13 @@ export class AuthService {
   async logout(raw: string | undefined): Promise<void> {
     if (!raw) return;
     const token = await this.refreshTokens.findByHash(hashRefreshToken(raw));
-    if (token) await this.refreshTokens.revokeFamily(token.familyId, new Date());
+    if (!token) return;
+    // O lock espera uma renovação em curso terminar: assim o UPDATE enxerga o token que ela
+    // acabou de inserir.
+    await this.prisma.$transaction(async (tx) => {
+      await this.refreshTokens.lockFamily(token.userId, token.familyId, tx);
+      await this.refreshTokens.revokeFamily(token.familyId, new Date(), tx);
+    });
   }
 
   /**
@@ -171,6 +182,7 @@ export class AuthService {
 
     const passwordHash = await hashPassword(newPassword);
     await this.prisma.$transaction(async (tx) => {
+      await this.refreshTokens.lockUser(userId, tx);
       await tx.user.update({ where: { id: userId }, data: { passwordHash } });
       await this.refreshTokens.revokeOtherFamilies(userId, familyId, new Date(), tx);
     });

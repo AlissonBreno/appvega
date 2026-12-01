@@ -47,6 +47,20 @@ describe('contratos da API', () => {
     ).toBe(true);
   });
 
+  it('ChangePasswordBody limita as senhas a 256 caracteres', () => {
+    const ok = 'a'.repeat(256);
+    const long = 'a'.repeat(257);
+    expect(
+      ChangePasswordBodySchema.safeParse({ currentPassword: ok, newPassword: ok }).success,
+    ).toBe(true);
+    expect(
+      ChangePasswordBodySchema.safeParse({ currentPassword: 'x', newPassword: long }).success,
+    ).toBe(false);
+    expect(
+      ChangePasswordBodySchema.safeParse({ currentPassword: long, newPassword: ok }).success,
+    ).toBe(false);
+  });
+
   it('LoginBody apara e normaliza o e-mail antes de validar', () => {
     expect(LoginBodySchema.parse({ email: ' A@B.com ', password: 'x' }).email).toBe('a@b.com');
     expect(LoginBodySchema.safeParse({ email: 'nao-e-email', password: 'x' }).success).toBe(false);

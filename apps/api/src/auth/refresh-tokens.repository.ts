@@ -21,6 +21,27 @@ export interface NewRefreshToken {
 export class RefreshTokensRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Serializa as mudanças de sessão com advisory locks da transação (liberados no COMMIT).
+   * Ordem fixa, usuário e depois família, para não haver deadlock:
+   * - refresh e logout: usuário em modo compartilhado + família exclusiva (famílias diferentes
+   *   não se bloqueiam);
+   * - troca de senha: usuário exclusivo (espera e bloqueia todas as famílias dele).
+   * Sem isso, um UPDATE de revogação em READ COMMITTED não enxerga a linha que uma renovação
+   * concorrente está inserindo, e a família revogada sobreviveria.
+   */
+  async lockFamily(userId: string, familyId: string, db: Db): Promise<void> {
+    const userKey = `user:${userId}`;
+    const familyKey = `family:${familyId}`;
+    await db.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${userKey}, 0))`;
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${familyKey}, 0))`;
+  }
+
+  async lockUser(userId: string, db: Db): Promise<void> {
+    const userKey = `user:${userId}`;
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userKey}, 0))`;
+  }
+
   create(data: NewRefreshToken, db: Db = this.prisma): Promise<RefreshToken> {
     return db.refreshToken.create({ data });
   }
@@ -30,9 +51,10 @@ export class RefreshTokensRepository {
   }
 
   /**
-   * Marca o token como rotacionado só se ele ainda estiver ativo. O UPDATE condicional é o
-   * ponto de serialização: com duas renovações simultâneas, a segunda espera o bloqueio da
-   * linha e, depois do commit da primeira, não encontra mais `revoked_at IS NULL` (devolve false).
+   * Marca o token como rotacionado só se ele ainda estiver ativo, num único
+   * `UPDATE … WHERE id = $1 AND revoked_at IS NULL` (conferido no log do Prisma). Com o lock da
+   * família isso já não corre em paralelo; a condição é uma segunda barreira contra rotação
+   * dupla.
    */
   async markRotated(id: string, replacedBy: string, now: Date, db: Db): Promise<boolean> {
     const { count } = await db.refreshToken.updateMany({
@@ -50,7 +72,7 @@ export class RefreshTokensRepository {
     return active > 0;
   }
 
-  /** Revoga todos os tokens ainda ativos da família (os já revogados mantêm o instante original). */
+  /** Revoga os tokens ainda ativos da família (os já revogados mantêm o instante original). */
   async revokeFamily(familyId: string, now: Date, db: Db = this.prisma): Promise<void> {
     await db.refreshToken.updateMany({
       where: { familyId, revokedAt: null },

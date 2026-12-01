@@ -3,6 +3,7 @@ import { ApiErrorSchema, newId, RefreshResponseSchema } from '@vega/domain';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashRefreshToken } from '../src/auth/auth.service.js';
 import { LoginAttemptsService } from '../src/auth/login-attempts.service.js';
+import { RefreshTokensRepository } from '../src/auth/refresh-tokens.repository.js';
 import { hashPassword } from '../src/auth/password.js';
 import { env } from '../src/config/env.js';
 import { createTestApp } from './support/app.js';
@@ -73,6 +74,35 @@ describe('sessão: /auth/refresh, /auth/logout e /auth/password', () => {
   const rowOf = (raw: string) =>
     ctx.prisma.refreshToken.findUniqueOrThrow({ where: { tokenHash: hashRefreshToken(raw) } });
 
+  /**
+   * Força a sobreposição: o refresh pausa na transação logo antes de gravar o token novo (a
+   * rotação do antigo já foi feita), `other` é disparada e ganha tempo para chegar ao banco,
+   * e só então o refresh continua.
+   */
+  const whileRefreshInserting = async <T>(
+    cookie: string,
+    other: () => PromiseLike<T>,
+  ): Promise<[Awaited<ReturnType<typeof refresh>>, T]> => {
+    const repo = ctx.app.get(RefreshTokensRepository);
+    const create = repo.create.bind(repo);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let reached!: () => void;
+    const atInsert = new Promise<void>((resolve) => (reached = resolve));
+    vi.spyOn(repo, 'create').mockImplementationOnce(async (data, db) => {
+      reached();
+      await gate;
+      return create(data, db);
+    });
+
+    const renewed = Promise.resolve(refresh(cookie));
+    await atInsert;
+    const concurrent = Promise.resolve(other());
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    release();
+    return Promise.all([renewed, concurrent]);
+  };
+
   beforeAll(async () => {
     ctx = await createTestApp();
     passwordHash = await hashPassword(PASSWORD);
@@ -89,6 +119,7 @@ describe('sessão: /auth/refresh, /auth/logout e /auth/password', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -187,14 +218,40 @@ describe('sessão: /auth/refresh, /auth/logout e /auth/password', () => {
       const cookieB = rtFrom(b)!;
       expect(cookieA).not.toBe(cookieB);
 
-      // Uma só rotação registrada no token original; os dois novos são da mesma família.
+      // Uma só rotação registrada: o original aponta para exatamente um dos novos, e a família
+      // tem 3 linhas (original + rotação + uma emissão na tolerância).
       const original = await rowOf(session.cookie);
-      expect(original.replacedBy).not.toBeNull();
-      expect((await rowOf(cookieA)).familyId).toBe(original.familyId);
-      expect((await rowOf(cookieB)).familyId).toBe(original.familyId);
+      const rowA = await rowOf(cookieA);
+      const rowB = await rowOf(cookieB);
+      expect([rowA.id, rowB.id]).toContain(original.replacedBy);
+      expect(rowA.familyId).toBe(original.familyId);
+      expect(rowB.familyId).toBe(original.familyId);
+      expect(await ctx.prisma.refreshToken.count({ where: { familyId: original.familyId } })).toBe(
+        3,
+      );
 
       expect((await refresh(cookieA)).status).toBe(200);
       expect((await refresh(cookieB)).status).toBe(200);
+    });
+
+    it('segundo refresh durante a transação do primeiro não rotaciona o token duas vezes', async () => {
+      const session = await login();
+
+      const [a, b] = await whileRefreshInserting(session.cookie, () => refresh(session.cookie));
+
+      expect(a.status).toBe(200);
+      expect(b.status).toBe(200);
+      const original = await rowOf(session.cookie);
+      const rowA = await rowOf(rtFrom(a)!);
+      const rowB = await rowOf(rtFrom(b)!);
+      // A primeira transação fez a rotação; a segunda emitiu na tolerância.
+      expect(original.replacedBy).toBe(rowA.id);
+      expect(rowB.familyId).toBe(original.familyId);
+      expect(await ctx.prisma.refreshToken.count({ where: { familyId: original.familyId } })).toBe(
+        3,
+      );
+      expect((await refresh(rtFrom(a)!)).status).toBe(200);
+      expect((await refresh(rtFrom(b)!)).status).toBe(200);
     });
 
     it('token expirado responde 401 e limpa o cookie', async () => {
@@ -272,6 +329,22 @@ describe('sessão: /auth/refresh, /auth/logout e /auth/password', () => {
       expect((await refresh(b.cookie)).status).toBe(200);
     });
 
+    it('logout durante a transação de um refresh com o mesmo cookie não deixa a família viva', async () => {
+      const session = await login();
+      const { familyId } = await rowOf(session.cookie);
+
+      const [renewed, out] = await whileRefreshInserting(session.cookie, () =>
+        logout(session.cookie),
+      );
+
+      expect(out.status).toBe(204);
+      expect(
+        await ctx.prisma.refreshToken.count({ where: { familyId, revokedAt: null } }),
+      ).toBe(0);
+      const renewedCookie = renewed.status === 200 ? rtFrom(renewed) : undefined;
+      if (renewedCookie) expect((await refresh(renewedCookie)).status).toBe(401);
+    });
+
     it('sem cookie ou com cookie inválido responde 204 e limpa o cookie', async () => {
       const none = await logout(undefined);
       expect(none.status).toBe(204);
@@ -319,6 +392,40 @@ describe('sessão: /auth/refresh, /auth/logout e /auth/password', () => {
 
       expect(res.status).toBe(400);
       expect(ApiErrorSchema.parse(res.body).error.fields?.newPassword).toEqual(expect.any(String));
+    });
+
+    it('senha nova com 257 caracteres responde 400 VALIDATION', async () => {
+      const session = await login();
+
+      const res = await changePassword(session.accessToken, {
+        currentPassword: PASSWORD,
+        newPassword: 'a'.repeat(257),
+      });
+
+      expect(res.status).toBe(400);
+      const body = ApiErrorSchema.parse(res.body);
+      expect(body.error.code).toBe('VALIDATION');
+      expect(body.error.fields?.newPassword).toEqual(expect.any(String));
+    });
+
+    it('troca de senha durante o refresh de outra sessão não deixa a outra família viva', async () => {
+      const current = await login();
+      const other = await login();
+      const { familyId } = await rowOf(other.cookie);
+
+      const [renewed, changed] = await whileRefreshInserting(other.cookie, () =>
+        changePassword(current.accessToken, {
+          currentPassword: PASSWORD,
+          newPassword: NEW_PASSWORD,
+        }),
+      );
+
+      expect(changed.status).toBe(204);
+      expect(
+        await ctx.prisma.refreshToken.count({ where: { familyId, revokedAt: null } }),
+      ).toBe(0);
+      const renewedCookie = renewed.status === 200 ? rtFrom(renewed) : undefined;
+      if (renewedCookie) expect((await refresh(renewedCookie)).status).toBe(401);
     });
 
     it('exige o token de acesso', async () => {
