@@ -7,9 +7,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { AccessTokenPayload } from './jwt.guard.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
 import { hashPassword, verifyPassword } from './password.js';
+import { type Db, RefreshTokensRepository } from './refresh-tokens.repository.js';
 
 export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Janela em que um token já rotacionado ainda pode ser reapresentado sem indicar roubo. */
+export const REFRESH_REUSE_GRACE_MS = 30_000;
 export const INVALID_CREDENTIALS_MESSAGE = 'E-mail ou senha incorretos';
+export const INVALID_SESSION_MESSAGE = 'Sessão inválida ou expirada';
+export const WRONG_CURRENT_PASSWORD_MESSAGE = 'Senha atual incorreta';
 
 /** O token de renovação tem 256 bits aleatórios; no banco fica só o SHA-256 dele. */
 export const hashRefreshToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
@@ -21,6 +26,10 @@ export interface Session {
   rawRefresh: string;
 }
 
+type RefreshOutcome = { ok: true; session: Session } | { ok: false };
+
+const invalidSession = () => new ApiException('UNAUTHORIZED', INVALID_SESSION_MESSAGE);
+
 @Injectable()
 export class AuthService {
   // Hash descartável para verificar senhas de e-mails inexistentes no mesmo tempo dos existentes.
@@ -30,6 +39,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly attempts: LoginAttemptsService,
+    private readonly refreshTokens: RefreshTokensRepository,
   ) {}
 
   async login(email: string, password: string, ip: string): Promise<Session & { user: Me }> {
@@ -58,21 +68,112 @@ export class AuthService {
 
   /**
    * Abre uma sessão: grava um refresh token novo (só o hash) na família recebida ou numa
-   * família nova, e assina o token de acesso `{sub, fam}`.
+   * família nova, e assina o token de acesso `{sub, fam}`. `tokenId` e `db` permitem gravar
+   * o token dentro de uma transação, com um id já referenciado em `replaced_by`.
    */
-  async issueSession(userId: string, familyId: string = newId()): Promise<Session> {
+  async issueSession(
+    userId: string,
+    familyId: string = newId(),
+    { tokenId = newId(), db }: { tokenId?: string; db?: Db } = {},
+  ): Promise<Session> {
     const rawRefresh = randomBytes(32).toString('base64url');
-    await this.prisma.refreshToken.create({
-      data: {
-        id: newId(),
+    await this.refreshTokens.create(
+      {
+        id: tokenId,
         userId,
         familyId,
         tokenHash: hashRefreshToken(rawRefresh),
         expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
       },
-    });
+      db,
+    );
     const payload: AccessTokenPayload = { sub: userId, fam: familyId };
     return { accessToken: await this.jwt.signAsync(payload), rawRefresh };
+  }
+
+  /**
+   * Renova a sessão a partir do refresh token cru (cookie):
+   * - token ativo: é marcado como rotacionado (`revoked_at`, `replaced_by`) e um novo é
+   *   emitido na mesma família, na mesma transação;
+   * - token já rotacionado há no máximo 30 s, com a família ainda ativa: emite outro na mesma
+   *   família, sem revogar nada (abas simultâneas, resposta perdida na rede);
+   * - rotacionado há mais de 30 s: indica roubo, revoga a família inteira e responde 401;
+   * - desconhecido, vencido ou revogado por logout/troca de senha: 401.
+   */
+  async refresh(raw: string | undefined): Promise<Session> {
+    if (!raw) throw invalidSession();
+    const tokenHash = hashRefreshToken(raw);
+    const now = new Date();
+
+    const outcome = await this.prisma.$transaction(async (tx): Promise<RefreshOutcome> => {
+      let token = await this.refreshTokens.findByHash(tokenHash, tx);
+      if (!token || token.expiresAt <= now) return { ok: false };
+
+      if (token.revokedAt === null) {
+        const tokenId = newId();
+        if (await this.refreshTokens.markRotated(token.id, tokenId, now, tx)) {
+          const session = await this.issueSession(token.userId, token.familyId, {
+            tokenId,
+            db: tx,
+          });
+          return { ok: true, session };
+        }
+        // Outra renovação rotacionou este token entre a leitura e o UPDATE: relê o estado
+        // já confirmado e segue a regra de reuso.
+        token = await this.refreshTokens.findByHash(tokenHash, tx);
+        if (!token?.revokedAt) return { ok: false };
+      }
+
+      // Revogado sem `replaced_by`: logout ou troca de senha, nunca uma rotação.
+      if (token.replacedBy === null) return { ok: false };
+
+      const withinGrace = now.getTime() - token.revokedAt.getTime() <= REFRESH_REUSE_GRACE_MS;
+      if (withinGrace && (await this.refreshTokens.isFamilyActive(token.familyId, now, tx))) {
+        const session = await this.issueSession(token.userId, token.familyId, { db: tx });
+        return { ok: true, session };
+      }
+
+      if (!withinGrace) await this.refreshTokens.revokeFamily(token.familyId, now, tx);
+      return { ok: false };
+    });
+
+    // A revogação da família (roubo) precisa ser confirmada: o 401 sai fora da transação.
+    if (!outcome.ok) throw invalidSession();
+    return outcome.session;
+  }
+
+  /** Revoga a família do refresh token recebido. Sem token ou com token desconhecido, nada faz. */
+  async logout(raw: string | undefined): Promise<void> {
+    if (!raw) return;
+    const token = await this.refreshTokens.findByHash(hashRefreshToken(raw));
+    if (token) await this.refreshTokens.revokeFamily(token.familyId, new Date());
+  }
+
+  /**
+   * Troca a senha conferindo a atual. Senha atual errada é erro de validação (400), nunca 401,
+   * para não disparar a renovação automática no cliente. Revoga as outras famílias do usuário
+   * e mantém a da sessão atual.
+   */
+  async changePassword(
+    userId: string,
+    familyId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw invalidSession();
+
+    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+      throw new ApiException('VALIDATION', WRONG_CURRENT_PASSWORD_MESSAGE, {
+        currentPassword: WRONG_CURRENT_PASSWORD_MESSAGE,
+      });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      await this.refreshTokens.revokeOtherFamilies(userId, familyId, new Date(), tx);
+    });
   }
 
   private async me(userId: string): Promise<Me> {

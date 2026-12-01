@@ -18,3 +18,14 @@ export const CurrentUser = createParamDecorator((_data: unknown, ctx: ExecutionC
   }
   return auth.userId;
 });
+
+/** Devolve a sessão inteira (`userId` e `familyId` do token de acesso). Só em rotas protegidas. */
+export const CurrentSession = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext): AuthSession => {
+    const auth = ctx.switchToHttp().getRequest<AuthenticatedRequest>().auth;
+    if (!auth) {
+      throw new Error('@CurrentSession() usado numa rota sem sessão autenticada');
+    }
+    return auth;
+  },
+);

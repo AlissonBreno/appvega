@@ -6,6 +6,8 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtGuard } from './jwt.guard.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
+import { OriginGuard } from './origin.guard.js';
+import { RefreshTokensRepository } from './refresh-tokens.repository.js';
 
 @Module({
   imports: [
@@ -16,7 +18,13 @@ import { LoginAttemptsService } from './login-attempts.service.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, LoginAttemptsService, { provide: APP_GUARD, useClass: JwtGuard }],
+  providers: [
+    AuthService,
+    LoginAttemptsService,
+    RefreshTokensRepository,
+    OriginGuard,
+    { provide: APP_GUARD, useClass: JwtGuard },
+  ],
   exports: [AuthService, JwtModule],
 })
 export class AuthModule {}
