@@ -24,7 +24,6 @@ export function WeekSelector({ date, today }: { date: string; today: string }) {
               <Link
                 to={dayHref(day)}
                 aria-current={selected ? 'date' : undefined}
-                aria-label={`${longDate(day)}${day === today ? ' (hoje)' : ''}`}
                 className={cn(
                   'flex min-h-11 flex-col items-center justify-center rounded-lg px-1 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring',
                   selected
@@ -33,15 +32,14 @@ export function WeekSelector({ date, today }: { date: string; today: string }) {
                   day === today && !selected && 'ring-1 ring-primary-text',
                 )}
               >
-                <span aria-hidden="true">{shortWeekday(day)}</span>
-                <span aria-hidden="true" className="text-sm font-medium">
-                  {Number(day.slice(8))}
-                </span>
+                {/* O nome acessível começa pelo texto visível ("seg. 30") e completa com a data
+                    por extenso, só para leitor de tela (WCAG 2.5.3, rótulo no nome). */}
+                <span>{shortWeekday(day)}</span>
+                <span className="text-sm font-medium">{Number(day.slice(8))}</span>
                 {day === today ? (
-                  <span aria-hidden="true" className="text-[10px] leading-none font-semibold uppercase">
-                    hoje
-                  </span>
+                  <span className="text-[10px] leading-none font-semibold uppercase">hoje</span>
                 ) : null}
+                <span className="sr-only">, {longDate(day)}</span>
               </Link>
             </li>
           );

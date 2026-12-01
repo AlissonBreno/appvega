@@ -41,9 +41,10 @@ export function EntryRow({ entry, date, writable, onRemove }: Props) {
       ) : (
         <Link
           to={`/registro/${entry.id}?d=${date}`}
-          aria-label={`Editar ${entry.foodName}, ${formatGrams(entry.grams)}`}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
+          {/* Sem aria-label: o nome é "Editar" mais o texto visível (WCAG 2.5.3). */}
+          <span className="sr-only">Editar</span>{' '}
           {summary}
         </Link>
       )}

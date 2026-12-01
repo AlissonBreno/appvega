@@ -79,6 +79,32 @@ describe('Home', () => {
     expect(screen.getAllByRole('link', { name: /Editar Arroz branco cozido/ })).toHaveLength(2);
   });
 
+  it('todo link da Home tem o texto visível dentro do nome acessível (WCAG 2.5.3)', async () => {
+    serveDays();
+    renderWithSession(`/?d=${DATE}`);
+    await screen.findAllByRole('link', { name: /Editar Arroz branco cozido/ });
+
+    // Texto que aparece na tela, sem o que é só para leitor de tela. Compara só letras e números
+    // (sem emoji, pontuação nem espaços, que o nome acessível põe entre os blocos).
+    const squash = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+    const visibleText = (element: HTMLElement) => {
+      const clone = element.cloneNode(true) as HTMLElement;
+      for (const hidden of clone.querySelectorAll('.sr-only')) hidden.remove();
+      return squash(clone.textContent ?? '');
+    };
+    const names = new Map<HTMLElement, string>();
+    screen.getAllByRole('link', {
+      name: (name, element) => {
+        names.set(element as HTMLElement, squash(name));
+        return true;
+      },
+    });
+    const mismatches = [...names]
+      .filter(([element, name]) => !name.includes(visibleText(element)))
+      .map(([element, name]) => `"${visibleText(element)}" fora de "${name}"`);
+    expect(mismatches).toEqual([]);
+  });
+
   it('o seletor de semana marca o dia atual e navega com ?d=', async () => {
     serveDays();
     const { router } = renderWithSession(`/?d=${DATE}`);
