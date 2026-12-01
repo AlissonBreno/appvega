@@ -6,6 +6,7 @@ import {
   CreateMealBodySchema,
   FoodSearchQuerySchema,
   GoalsQuerySchema,
+  LoginBodySchema,
   PostGoalsBodySchema,
   type MacrosSchema,
 } from './index.js';
@@ -44,6 +45,12 @@ describe('contratos da API', () => {
     expect(
       ChangePasswordBodySchema.safeParse({ currentPassword: 'x', newPassword: '12345678' }).success,
     ).toBe(true);
+  });
+
+  it('LoginBody apara e normaliza o e-mail antes de validar', () => {
+    expect(LoginBodySchema.parse({ email: ' A@B.com ', password: 'x' }).email).toBe('a@b.com');
+    expect(LoginBodySchema.safeParse({ email: 'nao-e-email', password: 'x' }).success).toBe(false);
+    expect(LoginBodySchema.safeParse({ email: 'a@b.com', password: '' }).success).toBe(false);
   });
 
   it('CreateMealBody apara o nome e rejeita vazio', () => {

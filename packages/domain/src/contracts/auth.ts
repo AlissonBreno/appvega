@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { MeSchema } from './me.js';
 
 export const LoginBodySchema = z.object({
-  email: z.email().trim().toLowerCase(),
-  password: z.string().min(1),
+  // Apara e normaliza antes de validar: ' A@B.com ' é aceito como 'a@b.com'.
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  password: z.string().min(1).max(256),
 });
 export type LoginBody = z.infer<typeof LoginBodySchema>;
 

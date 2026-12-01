@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Public } from '../common/public.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // src/health (ou dist/health) → apps/api/package.json.
@@ -13,6 +14,7 @@ const readVersion = () =>
 
 const version = readVersion();
 
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
