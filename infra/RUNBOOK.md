@@ -1,0 +1,323 @@
+# VEGA: runbook de produção (Easypanel)
+
+Guia de operação do VEGA em produção, na VPS com Easypanel. Segue o modelo do `cafe-justus` (spec, D16): três serviços separados no mesmo projeto do Easypanel. O `compose.yaml` da raiz é **só para uso local**.
+
+```
+Internet ──443──▶ Traefik (Easypanel, HTTPS) ──▶ web (nginx, :8080) ──/api──▶ api (:3000) ──▶ postgres (:5432)
+                  único ponto público               domínio www             sem domínio       porta não exposta
+```
+
+**Nomes usados neste documento** (troque pelos reais):
+
+| Marcador          | O que é                                                                    | Exemplo           |
+| ----------------- | -------------------------------------------------------------------------- | ----------------- |
+| `<projeto>`       | nome do projeto no Easypanel                                               | `vega`            |
+| `<projeto>_postgres` | nome interno do Postgres (padrão `<projeto>_<serviço>`, aba *Credentials*) | `vega_postgres` |
+| `<projeto>_api`   | nome interno da API                                                        | `vega_api`        |
+| `<ip-da-vps>`     | IP público da VPS                                                          | `203.0.113.10`    |
+
+Nada de senha, IP real ou segredo neste arquivo: tudo isso fica só nas variáveis do Easypanel e no `.env` local (fora do git).
+
+**Ordem da primeira subida** (Task 29): desligar o deploy automático (§6.1) → Postgres (§1.1) e o SQL do `vega_app` (§3) → API (§1.2) → web (§1.3) → domínio e DNS (§4) → VPS (§5) → merge e deploy (§6.2) → usuário (§6.4) → verificações (§6.5).
+
+## 1. Serviços no Easypanel
+
+Os três ficam no mesmo projeto. O nome interno de cada um segue o padrão `<projeto>_<serviço>`; confira sempre na aba *Credentials* (Postgres) ou no cabeçalho do serviço.
+
+### 1.1 Postgres: *+ Service → Postgres* (template)
+
+- **Versão 17** (a mesma major do `postgres:17` local, para o `pg_dump`/`pg_restore` funcionarem nos dois sentidos).
+- Senha forte para o superusuário `postgres` (o Easypanel gera uma). Ela é só para administração; a API não usa.
+- **Porta não exposta:** deixe o *Expose* desligado. O banco só é acessível pela rede interna do Easypanel.
+- Logo depois de criar, rode o SQL da §3 no console.
+- Na aba *Credentials*, anote o **host interno** (`<projeto>_postgres`). A `DATABASE_URL` da API é montada com ele e com o `vega_app`, **não** com a URL pronta do `postgres` que o Easypanel mostra.
+
+### 1.2 API: *+ Service → App*
+
+- *Source:* GitHub, o repositório, branch **`production`**.
+- *Build:* Dockerfile, **Build Path `/`** (a raiz, por causa do pacote `domain`) e arquivo **`apps/api/Dockerfile`**.
+- *Environment:* as variáveis da §2.1. **`PORT=3000` é obrigatória:** o Easypanel injeta `PORT=80` em todo *App*, e sem ela a API escuta na 80 e o web não a encontra (`ECONNREFUSED`).
+- **Sem domínio e sem porta publicada.** A API só é alcançada pelo web, pela rede interna.
+- A imagem roda como `node` (sem root), aplica as migrações na subida (`prisma migrate deploy`) e, no banco vazio, carrega a TACO sozinha. Tem `HEALTHCHECK` em `/api/v1/health`.
+
+### 1.3 Web: o serviço *App* que já existe
+
+O serviço web atual (protótipo) é reaproveitado e passa a usar o novo build.
+
+- *Source:* o mesmo repositório, branch **`production`**.
+- *Build:* Dockerfile, **Build Path `/`** e arquivo **`apps/web/Dockerfile`**.
+- *Environment:* `API_UPSTREAM=<projeto>_api:3000` (§2.2).
+- *Domains:* `www.oappvega.com.br` → porta **8080**, HTTPS ligado. O apex `oappvega.com.br` redireciona para o `www` (§4).
+- A imagem é o `nginx-unprivileged` na 8080 (sem root). Ele serve o PWA, faz o proxy de `/api/` para o `API_UPSTREAM` e manda os cabeçalhos de segurança (HSTS, CSP etc.). O nome da API é resolvido a cada requisição (`resolver 127.0.0.11`), então o web sobe mesmo com a API fora do ar.
+
+Mudou uma variável? **Save** e depois **Deploy**: o container só lê variáveis novas quando é recriado.
+
+## 2. Variáveis de cada serviço
+
+### 2.1 API
+
+| Variável           | Valor                                                                              | Observação                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `DATABASE_URL`     | `postgresql://vega_app:<senha-vega_app>@<projeto>_postgres:5432/vega?schema=public` | com o `vega_app` (§3), nunca com o `postgres`                                     |
+| `JWT_SECRET`       | saída de `openssl rand -base64 48`                                                  | mínimo 32 caracteres; a API não sobe com menos                                    |
+| `COOKIE_SECURE`    | `true`                                                                             | o cookie de refresh só vai por HTTPS                                              |
+| `PORT`             | `3000`                                                                             | **obrigatória** (o Easypanel injeta `PORT=80`)                                    |
+| `APP_ORIGIN`       | `https://www.oappvega.com.br`                                                      | obrigatória em produção; o `Origin` do refresh/logout precisa ser exatamente este |
+| `NODE_ENV`         | `production`                                                                       | erro inesperado vira "Erro interno", sem stack trace                              |
+| `TRUST_PROXY_HOPS` | `2`                                                                                | Traefik + nginx: com isso o limite de tentativas vê o IP real                     |
+
+O `TACO_DATA_DIR` já vem certo na imagem (`/app/data/taco`); não defina.
+
+### 2.2 Web
+
+| Variável       | Valor                  | Observação                                            |
+| -------------- | ---------------------- | ----------------------------------------------------- |
+| `API_UPSTREAM` | `<projeto>_api:3000`   | `host:porta` interno da API, **sem** `http://`        |
+
+### 2.3 Postgres
+
+Só o que o template pede (senha do `postgres`). O `vega_app` é criado à mão (§3).
+
+### 2.4 Como gerar os segredos
+
+```sh
+openssl rand -hex 32      # senha do vega_app: só letras e números, porque entra na DATABASE_URL
+openssl rand -base64 48   # JWT_SECRET (64 caracteres)
+```
+
+Os segredos ficam **só** nas variáveis do Easypanel (e num gerenciador de senhas). Nunca em commit, issue ou chat. Gere valores diferentes dos do `.env` local.
+
+## 3. Usuário do banco `vega_app` (uma vez)
+
+A API conecta com um usuário próprio, **dono do banco `vega` e sem superusuário** (spec, D17). As extensões `citext`, `unaccent` e `pg_trgm` são *trusted*: a primeira migração as cria como dona do banco, sem precisar de superusuário.
+
+No Easypanel, serviço Postgres → *Console*:
+
+```sh
+psql -U postgres
+```
+
+```sql
+CREATE ROLE vega_app LOGIN PASSWORD '<saída de openssl rand -hex 32>';
+CREATE DATABASE vega OWNER vega_app;
+```
+
+Confira com `\du vega_app` (sem `Superuser`) e `\l vega` (dono `vega_app`). Saia com `\q`.
+
+Localmente, o `infra/postgres/init/01-vega-app.sh` faz o mesmo na primeira subida do volume.
+
+## 4. Domínio e DNS
+
+- O app responde em **`https://www.oappvega.com.br`**. O domínio sem `www` (`oappvega.com.br`) **redireciona** para ele (301 ou 308).
+- No DNS: registro **A** de `oappvega.com.br` e registro **A** de `www.oappvega.com.br`, os dois para `<ip-da-vps>`.
+- No serviço web, aba *Domains*: `www.oappvega.com.br`, porta 8080, HTTPS ligado (o Traefik emite o certificado do Let's Encrypt e redireciona HTTP para HTTPS). Para o apex, adicione `oappvega.com.br` com HTTPS e uma regra de redirecionamento para `https://www.oappvega.com.br` (*Redirects* do serviço no Easypanel).
+- O `APP_ORIGIN` da API é o `www`. Quem usar o app pelo apex sem o redirecionamento recebe 403 no refresh (§7).
+
+Conferir:
+
+```sh
+curl -sI https://oappvega.com.br | head -n 3        # 301/308 e "location: https://www.oappvega.com.br/"
+curl -sI https://www.oappvega.com.br                # strict-transport-security, content-security-policy, ...
+```
+
+## 5. Endurecimento da VPS
+
+**O que o Easypanel já faz:** instala o Docker, roda o Traefik nas portas 80 e 443, emite e renova os certificados HTTPS e redireciona HTTP para HTTPS. **O que ele não faz:** SSH, firewall e atualizações do sistema. Isso é com o dono, uma vez.
+
+### 5.1 SSH só com chave
+
+Antes, confirme que a sua chave entra (`ssh -i ~/.ssh/<chave> <usuário>@<ip-da-vps>`). Depois, na VPS:
+
+```sh
+sudo tee /etc/ssh/sshd_config.d/99-vega.conf >/dev/null <<'EOF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+EOF
+sudo sshd -t && sudo systemctl reload ssh
+```
+
+Teste numa **nova** sessão antes de fechar a atual. `prohibit-password` deixa o root entrar só com chave. Se preferir um usuário próprio (ex.: `deploy`, no grupo `docker` para o `pnpm db:pull-prod`), troque para `PermitRootLogin no` depois de testar o acesso com ele.
+
+### 5.2 Firewall: só 22, 80 e 443
+
+```sh
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+```
+
+**Atenção:** portas publicadas pelo Docker passam por fora do `ufw`. Por isso a regra principal é **não publicar portas**: Postgres sem *Expose*, API sem *Ports* nem domínio. Confira na VPS:
+
+```sh
+docker service ls --format '{{.Name}}  {{.Ports}}'   # só o Traefik (80/443) e o painel do Easypanel
+```
+
+O **painel do Easypanel** escuta na porta 3000 da VPS. Para protegê-lo: dê a ele um domínio com HTTPS (configurações do Easypanel), ligue os **dois fatores** na sua conta e use senha forte (quem entra no painel vê as variáveis e o banco). Para fechar a 3000 de fora, use o firewall do provedor, se houver, ou uma regra na cadeia `DOCKER-USER` do iptables; confira depois com `nc` de fora da VPS (§6.5).
+
+### 5.3 Atualizações de segurança automáticas
+
+```sh
+sudo apt update && sudo apt install -y unattended-upgrades
+sudo dpkg-reconfigure -plow unattended-upgrades    # responda "Yes"
+```
+
+## 6. Deploy
+
+### 6.1 Deploy automático desligado até estar pronto
+
+Antes de mexer em qualquer coisa, no serviço web atual (e na API, quando criada), confira o *Auto Deploy* e **desligue-o**. Ele só volta a ser ligado (se o dono quiser) depois do primeiro deploy conferido. Não há deploy pela CI na v1.
+
+### 6.2 Ordem: banco → API → web
+
+1. Se o deploy traz **migração nova**, faça antes a cópia manual do banco (§8).
+2. Merge do PR em `production`.
+3. **API:** *Deploy*. Nos logs, confira:
+   - as migrações: `All migrations have been successfully applied.` (ou `No pending migrations to apply.`);
+   - na primeira subida, a TACO: `TACO: 597 alimentos carregados`;
+   - a API no ar: `Nest application successfully started`.
+4. **Web:** *Deploy*.
+5. Rode as verificações (§6.5).
+
+O Postgres não precisa de deploy: é criado uma vez e segue ligado.
+
+### 6.3 Versão no ar
+
+```sh
+curl -fsS https://www.oappvega.com.br/api/v1/health
+# {"status":"ok","version":"1.0.0"}
+```
+
+O `version` é o do `apps/api/package.json`. A versão do web aparece na tela "Sobre" do app.
+
+### 6.4 Criar o usuário
+
+No Easypanel, serviço API → *Console* (a pasta já é `/app/apps/api`):
+
+```sh
+node dist/cli.js user:create --email <e-mail do dono> --name "<nome do dono>"
+```
+
+A senha é pedida no terminal, com máscara (mínimo 8 caracteres). Para passar a senha pela entrada padrão sem deixá-la no histórico do shell:
+
+```sh
+read -rs VEGA_PW && printf '%s' "$VEGA_PW" | node dist/cli.js user:create --email <e-mail> --name "<nome>" --password-stdin; unset VEGA_PW
+```
+
+Para recarregar a TACO depois de corrigir o `emoji.csv`: `node dist/cli.js taco:seed`, no mesmo console.
+
+### 6.5 Verificações de produção
+
+```sh
+curl -fsS https://www.oappvega.com.br/api/v1/health             # {"status":"ok","version":"<versão>"}
+curl -sI https://oappvega.com.br | head -n 3                     # 301/308 para o www
+curl -sI https://www.oappvega.com.br                             # cabeçalhos de segurança
+curl -s -o /dev/null -w '%{http_code}\n' https://www.oappvega.com.br/api/v1/me   # 401
+nc -zv -w 5 <ip-da-vps> 5432                                     # de fora da VPS: tem de falhar
+nc -zv -w 5 <ip-da-vps> 3000                                     # de fora da VPS: tem de falhar (§5.2)
+```
+
+## 7. Diagnóstico rápido
+
+**Web → API** (serviço web → *Console*; a imagem é Alpine, com `wget`):
+
+```sh
+echo "$API_UPSTREAM"
+wget -qO- "http://$API_UPSTREAM/api/v1/health"
+```
+
+**API → Postgres** (serviço API → *Console*):
+
+```sh
+node -e "const u=new URL(process.env.DATABASE_URL);require('net').connect(+u.port||5432,u.hostname).on('connect',function(){console.log('ok:',u.hostname);this.end()}).on('error',e=>console.log('ERRO:',e.code))"
+```
+
+| Sintoma                                                                                   | Causa provável                                                                                                   | O que fazer                                                                                                                                       |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENOTFOUND` (no `wget`: `bad address`; no nginx: `could not be resolved`; no Prisma: `P1001`) | nome interno errado no `API_UPSTREAM` ou na `DATABASE_URL`, ou o serviço não foi reimplantado depois da mudança | conferir o `<projeto>_<serviço>` no Easypanel; *Save* e *Deploy* no serviço que mudou                                                             |
+| `ECONNREFUSED` (no `wget`: `Connection refused`; 502 em `/api`)                           | porta errada ou serviço fora do ar                                                                               | API: falta `PORT=3000` (escuta na 80) ou ela caiu (ver logs). Postgres: porta diferente de 5432 ou serviço parado                                  |
+| 403 em `/api/v1/auth/refresh` ou `/logout` ("Origem da requisição não permitida")          | `APP_ORIGIN` diferente da origem que o navegador manda                                                           | `APP_ORIGIN=https://www.oappvega.com.br` exato (com `https`, com `www`); conferir o redirecionamento do apex (§4)                                  |
+| Login funciona, mas a sessão some ao recarregar (cookie de refresh não fica salvo)        | `COOKIE_SECURE=true` com o app aberto por `http://`, ou o app aberto fora do `www`                               | abrir sempre por `https://www.oappvega.com.br`; HTTPS ligado no domínio. Em produção, nunca `COOKIE_SECURE=false`                                  |
+| 429 "Muitas tentativas" para todo mundo, ou o limite de login não pega quem erra          | `TRUST_PROXY_HOPS` errado: com menos de 2 a API vê o IP do proxy; com mais, aceita `X-Forwarded-For` forjado      | `TRUST_PROXY_HOPS=2` (Traefik + nginx)                                                                                                            |
+| API não sobe: `Configuração inválida`                                                     | variável faltando ou fora da regra (ex.: `JWT_SECRET` com menos de 32, `APP_ORIGIN` ausente)                     | ler a mensagem no log, corrigir a variável, *Save* e *Deploy*                                                                                     |
+| Migração falha: `permission denied` / `must be owner of ...` / `permission denied to create extension` | a `DATABASE_URL` não usa o `vega_app`, ou o banco `vega` não é dele                                   | no console do Postgres: `\l vega` deve mostrar dono `vega_app`; se não, `ALTER DATABASE vega OWNER TO vega_app;`. A `DATABASE_URL` sempre com `vega_app` |
+| Migração falha: `P3009` (migração anterior falhou)                                         | uma migração ficou marcada como falha no `_prisma_migrations`                                                    | corrigir a causa; restaurar a cópia da §8 ou marcar com `node_modules/.bin/prisma migrate resolve --rolled-back <migração>` e fazer *Deploy* de novo |
+
+## 8. Cópia manual do banco (sem backup automático)
+
+> **Não há backup automático na v1** (spec, D11 e R2). É um risco aceito pelo dono: uma migração com erro, um comando errado ou a perda do disco da VPS apagam o diário sem volta. A mitigação é esta cópia manual, **obrigatória antes de todo deploy que traz migração nova**.
+
+### 8.1 Configuração (uma vez, no `.env` da raiz, fora do git)
+
+```sh
+PROD_SSH=<usuário>@<ip-da-vps>        # ou um Host do ~/.ssh/config
+PROD_DB_SERVICE=<projeto>_postgres
+# PROD_DB_USER=postgres               # opcional: superusuário do Postgres de produção
+```
+
+O usuário do SSH precisa poder rodar `docker` na VPS.
+
+### 8.2 Antes de um deploy com migração
+
+Para saber se o deploy traz migração:
+
+```sh
+git fetch origin && git diff --name-only origin/production..HEAD -- apps/api/prisma/migrations
+```
+
+Se aparecer alguma coisa:
+
+```sh
+pnpm db:pull-prod
+```
+
+O script roda o `pg_dump` **dentro da VPS** (via SSH, no container do Postgres; a porta nunca é exposta), no formato custom, e grava `backups/vega-prod-<data-hora>.dump` (pasta fora do git, arquivo só legível por você). Se falhar no meio, nenhum arquivo parcial fica. Produção só é lida. Confira o tamanho impresso e só então faça o deploy.
+
+### 8.3 Usar a cópia localmente
+
+```sh
+pnpm db:pull-prod --restore-local          # pede para digitar "vega"
+pnpm db:pull-prod --restore-local --yes    # sem pergunta
+```
+
+Substitui **só** o banco local `vega` do serviço `postgres` do `compose.yaml` (o do `pnpm db:up`): recria o banco com dono `vega_app` e restaura como `vega_app`. O script recusa rodar se o Docker não for o desta máquina (`DOCKER_HOST` ou contexto remoto) ou se o container não for o do `compose.yaml` deste repositório. O login local passa a ser o mesmo de produção. **Nunca** aponte a `DATABASE_URL` local para produção.
+
+### 8.4 Restaurar em produção (manual, só em emergência)
+
+1. Se o banco de produção ainda responde, faça antes uma cópia do estado atual (`pnpm db:pull-prod`).
+2. No Easypanel, **pare a API** (*Stop*), para ninguém gravar durante a restauração.
+3. Envie a cópia para a VPS:
+   ```sh
+   scp backups/vega-prod-<data-hora>.dump <usuário>@<ip-da-vps>:/tmp/vega.dump
+   ```
+4. Na VPS:
+   ```sh
+   c=$(docker ps -q -f name=<projeto>_postgres. -f status=running | head -n1)
+   docker exec "$c" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
+     -c 'DROP DATABASE IF EXISTS vega WITH (FORCE);' \
+     -c 'CREATE DATABASE vega OWNER vega_app;'
+   docker exec -i "$c" pg_restore -U postgres -d vega --no-owner --no-acl --role=vega_app --exit-on-error < /tmp/vega.dump
+   rm -f /tmp/vega.dump
+   ```
+5. No Easypanel, **inicie a API** e confira o `/api/v1/health` e o login.
+
+## 9. Versões
+
+- Web e API têm versões **independentes**, em semver, no `package.json` de cada um: `apps/web/package.json` e `apps/api/package.json` (spec, D6). O `v1` de `/api/v1` é a versão do contrato, não do pacote.
+- A versão da API aparece **só** no `/api/v1/health`. A do web aparece na tela "Sobre".
+- Para lançar: suba a versão do que mudou num commit do PR (ex.: `chore(api): versão 1.1.0`). Depois do merge em `production`, marque o commit de merge e publique a tag:
+  ```sh
+  git switch production && git pull --ff-only
+  git tag api-v1.1.0          # e/ou web-vX.Y.Z
+  git push origin api-v1.1.0
+  ```
+- Só ganha tag o pacote que mudou de versão.
+
+## Histórico de produção
+
+| Data | Evento                                   | Versões                         |
+| ---- | ---------------------------------------- | ------------------------------- |
+|      | Primeira subida da v1 (Task 29, Step 12) | `web-v1.0.0`, `api-v1.0.0`       |

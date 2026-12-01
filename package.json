@@ -16,6 +16,7 @@
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "e2e:local": "bash infra/e2e-local.sh",
     "db:up": "docker compose up -d postgres",
+    "db:pull-prod": "bash scripts/db-pull-prod.sh",
     "stack": "docker compose --profile app up --build"
   },
   "devDependencies": {
