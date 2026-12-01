@@ -1,7 +1,10 @@
+import { http, HttpResponse } from 'msw';
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { day } from '~/test/fixtures';
 import { renderWithSession } from '~/test/render-with-session';
+import { server } from '~/test/server';
 import { setViewportWidth } from '~/test/setup';
 import { AppShell } from './app-shell';
 
@@ -52,16 +55,26 @@ describe('indicação do item ativo sem depender só de cor', () => {
   });
 });
 
+/** A Home busca o dia (e os vizinhos): qualquer data responde com o dia de exemplo. */
+const serveAnyDay = () =>
+  server.use(
+    http.get('*/api/v1/days/:date', ({ params }) =>
+      HttpResponse.json({ ...day, date: String(params.date) }),
+    ),
+  );
+
 describe('roteador', () => {
   it('em /refeicao/:id/buscar o Início continua atrás do fluxo', async () => {
+    serveAnyDay();
     renderWithSession('/refeicao/almoco/buscar');
     expect(await screen.findByRole('heading', { level: 1, name: 'Buscar alimento' })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Semana' })).toBeTruthy();
   });
 
   it('em / só o Início', async () => {
+    serveAnyDay();
     renderWithSession('/');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeTruthy();
+    expect(await screen.findByRole('navigation', { name: 'Semana' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Buscar alimento' })).toBeNull();
   });
 
