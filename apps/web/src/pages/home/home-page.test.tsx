@@ -1,7 +1,9 @@
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Day } from '@vega/domain';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { todayLocal } from '@vega/domain';
 import { formatKcal } from '~/lib/format';
 import { queryKeys } from '~/query/keys';
 import { createQueryClient } from '~/query/query-client';
@@ -51,7 +53,11 @@ function serveDays(body: Day = withArchived) {
 const setOnline = (value: boolean) =>
   vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(value);
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  // O evento 'offline' de um teste muda o estado global do TanStack Query.
+  onlineManager.setOnline(true);
+});
 
 describe('Home', () => {
   it('mostra o progresso do dia em texto, a data e uma refeição arquivada com registros', async () => {
@@ -63,7 +69,7 @@ describe('Home', () => {
     expect(screen.getByText('Carboidratos').parentElement?.textContent).toContain('120 g');
     const h1 = screen.getAllByRole('heading', { level: 1 });
     expect(h1).toHaveLength(1);
-    expect(h1[0]?.textContent).toMatch(/30 de novembro/);
+    expect(h1[0]?.textContent).toBe('Segunda-feira, 30 de novembro');
     expect(screen.getByRole('heading', { level: 2, name: /Almoço/ })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: /Ceia antiga/ })).toBeTruthy();
     expect(screen.getByText('Leite')).toBeTruthy();
@@ -78,7 +84,7 @@ describe('Home', () => {
     const { router } = renderWithSession(`/?d=${DATE}`);
     const current = await screen.findByRole('link', { current: 'date' });
     expect(current.textContent).toContain('30');
-    fireEvent.click(screen.getByRole('link', { name: /terça-feira, 1 de dezembro/ }));
+    fireEvent.click(screen.getByRole('link', { name: /Terça-feira, 1 de dezembro/ }));
     await waitFor(() => expect(router.state.location.search).toBe('?d=2026-12-01'));
   });
 
@@ -97,6 +103,7 @@ describe('Home', () => {
     renderWithSession('/?d=banana');
     await waitFor(() => expect(requested.length).toBeGreaterThan(0));
     expect(requested).not.toContain('banana');
+    expect(requested).toContain(todayLocal());
   });
 
   it('remover pede confirmação no card; confirmar faz o DELETE e o item some na hora', async () => {
@@ -156,18 +163,17 @@ describe('Home', () => {
     serveDays();
     renderWithSession(`/?d=${DATE}`);
     await screen.findByText(formatKcal(1108));
-    expect(screen.getByRole('link', { name: 'Adicionar alimento ao Almoço' }).getAttribute('aria-disabled')).toBeNull();
 
     act(() => {
       setOnline(false);
       window.dispatchEvent(new Event('offline'));
     });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole('link', { name: 'Adicionar alimento ao Almoço' }).getAttribute('aria-disabled'),
-      ).toBe('true'),
-    );
+    const add = await screen.findByRole('button', {
+      name: 'Adicionar alimento ao Almoço (indisponível offline)',
+    });
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('link', { name: /Adicionar alimento/ })).toBeNull();
     for (const button of screen.getAllByRole('button', { name: /^Remover / })) {
       expect((button as HTMLButtonElement).disabled).toBe(true);
     }
@@ -188,5 +194,25 @@ describe('Home', () => {
     expect(screen.getAllByText('Arroz branco cozido').length).toBeGreaterThan(0);
     expect(screen.getByText(/Você está offline/)).toBeTruthy();
     client.clear();
+  });
+
+  it('hoje tem um rótulo visível no seletor de semana, além da cor', async () => {
+    serveDays();
+    renderWithSession('/');
+    const nav = await screen.findByRole('navigation', { name: 'Semana' });
+    expect(within(nav).getByText('hoje')).toBeTruthy();
+  });
+
+  it('a confirmação recebe o foco ao abrir; ao confirmar, o foco vai para o título da refeição', async () => {
+    serveDays();
+    server.use(http.delete('*/api/v1/entries/:id', () => new HttpResponse(null, { status: 204 })));
+    renderWithSession(`/?d=${DATE}`);
+    await screen.findByText(formatKcal(1108));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remover Arroz/ })[0]!);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remover' }));
+    const heading = screen.getByRole('heading', { level: 2, name: /Almoço/ });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 });

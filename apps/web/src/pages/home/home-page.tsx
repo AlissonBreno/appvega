@@ -26,7 +26,7 @@ export function Component() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      <h1 className="text-2xl font-bold capitalize">{longDate(date)}</h1>
+      <h1 className="text-2xl font-bold">{longDate(date)}</h1>
       <WeekSelector date={date} today={today} />
       {data ? (
         <>

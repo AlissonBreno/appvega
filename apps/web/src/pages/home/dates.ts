@@ -14,8 +14,11 @@ const long = new Intl.DateTimeFormat('pt-BR', {
 });
 const short = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'UTC' });
 
-/** `'2026-11-30'` → `'segunda-feira, 30 de novembro'` */
-export const longDate = (day: string): string => long.format(asUtc(day));
+/** `'2026-11-30'` → `'Segunda-feira, 30 de novembro'` */
+export const longDate = (day: string): string => {
+  const text = long.format(asUtc(day));
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 
 /** `'2026-11-30'` → `'seg.'` */
 export const shortWeekday = (day: string): string => short.format(asUtc(day));

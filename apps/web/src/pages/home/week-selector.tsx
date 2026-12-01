@@ -37,6 +37,11 @@ export function WeekSelector({ date, today }: { date: string; today: string }) {
                 <span aria-hidden="true" className="text-sm font-medium">
                   {Number(day.slice(8))}
                 </span>
+                {day === today ? (
+                  <span aria-hidden="true" className="text-[10px] leading-none font-semibold uppercase">
+                    hoje
+                  </span>
+                ) : null}
               </Link>
             </li>
           );
