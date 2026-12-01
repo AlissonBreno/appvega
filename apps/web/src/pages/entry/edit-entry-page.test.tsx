@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { arrozDetail, DATE, day, ENTRY_A } from '~/test/fixtures';
 import { renderWithSession } from '~/test/render-with-session';
 import { server } from '~/test/server';
+import { setViewportWidth } from '~/test/setup';
 
 const PATH = `/registro/${ENTRY_A}?d=${DATE}`;
 const frozen = { kcal: 394, carbG: 80, proteinG: 6, fatG: 4 };
@@ -42,41 +43,68 @@ function serve() {
 }
 
 describe('Editar registro', () => {
-  it('usa o per100 congelado do registro (394), não o alimento atual (999)', async () => {
+  it('no celular, usa o per100 congelado (394), mostra "SALVAR NA REFEIÇÃO" e envia PATCH', async () => {
     const patches = serve();
     const { router } = renderWithSession(PATH);
 
-    expect(await screen.findByRole('heading', { level: 1, name: /Biscoito/ })).toBeTruthy();
-    expect(screen.getByRole('main')).toBeTruthy();
-    const input = screen.getByLabelText('Quantidade em gramas') as HTMLInputElement;
+    const panel = await screen.findByRole('region', { name: 'Adicionando em' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Barra de abas' })).toBeNull();
+    expect(within(panel).getByRole('heading', { level: 3, name: /Biscoito/ })).toBeTruthy();
+    const input = within(panel).getByLabelText('Quantidade em gramas') as HTMLInputElement;
     expect(input.value).toBe('50');
 
     fireEvent.change(input, { target: { value: '80' } });
-    const preview = screen.getByRole('region', { name: 'Na porção' });
-    expect(within(preview).getByText('315,2 kcal')).toBeTruthy();
+    const preview = within(panel).getByRole('region', { name: 'Na porção' });
+    expect(within(preview).getByText('315,2')).toBeTruthy();
     expect(screen.queryByText(/999/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'SALVAR NA REFEIÇÃO' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(router.state.location.search).toBe(`?d=${DATE}`);
     expect(patches).toEqual([{ id: ENTRY_A, grams: 80 }]);
   });
 
+  it('no desktop, abre em diálogo sobre a Home, mostra "SALVAR NA REFEIÇÃO" e envia o mesmo PATCH', async () => {
+    setViewportWidth(1280);
+    const patches = serve();
+    const { router } = renderWithSession(PATH);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Adicionando em' });
+    expect(within(dialog).getByRole('heading', { level: 3, name: /Biscoito/ })).toBeTruthy();
+    const h1 = document.querySelectorAll('h1');
+    expect(h1).toHaveLength(1);
+    expect(h1[0]?.textContent).toBe('VEGA');
+    expect(dialog.contains(h1[0]!)).toBe(false);
+
+    const input = within(dialog).getByLabelText('Quantidade em gramas') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '120' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'SALVAR NA REFEIÇÃO' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(router.state.location.search).toBe(`?d=${DATE}`);
+    expect(patches).toEqual([{ id: ENTRY_A, grams: 120 }]);
+  });
+
   it('registro que não está no dia mostra "Registro não encontrado"', async () => {
     serve();
     renderWithSession(`/registro/nao-existe?d=${DATE}`);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Registro não encontrado' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Registro não encontrado' }),
+    ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Voltar ao dia' }).getAttribute('href')).toBe(
       `/?d=${DATE}`,
     );
   });
 
-  it('gramas fora de 1–5000 desabilitam "Salvar"', async () => {
+  it('gramas fora de 1–5000 desabilitam "SALVAR NA REFEIÇÃO"', async () => {
     serve();
     renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 1, name: /Biscoito/ });
+    await screen.findByRole('heading', { level: 3, name: /Biscoito/ });
     fireEvent.change(screen.getByLabelText('Quantidade em gramas'), { target: { value: '0' } });
-    expect((screen.getByRole('button', { name: 'Salvar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: 'SALVAR NA REFEIÇÃO' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect(screen.getByText('Informe entre 1 g e 5.000 g')).toBeTruthy();
   });
 });

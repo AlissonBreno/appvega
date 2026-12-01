@@ -99,32 +99,39 @@ export function DiscardGuard({ children }: { children: ReactNode }) {
   return (
     <AllowExitContext value={allowExit}>
       {blocked ? (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          aria-describedby={descriptionId}
-          className="flex flex-col gap-3 rounded-xl border border-border bg-surface-nested/60 p-4"
-        >
-          <p id={titleId} className="text-base font-semibold text-text">
-            {confirming ? 'Confirmando o lote…' : 'Descartar o lote?'}
-          </p>
-          <p id={descriptionId} className="text-sm text-text-muted">
-            {confirming
-              ? 'Aguarde: o lote está sendo salvo e a tela muda sozinha quando terminar.'
-              : items.length === 1
-                ? 'O item ainda não confirmado será perdido.'
-                : `Os ${items.length} itens ainda não confirmados serão perdidos.`}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button ref={keepRef} type="button" onClick={keep} onKeyDown={onKeyDown}>
-              Continuar
-            </Button>
-            {confirming ? null : (
-              <Button type="button" variant="destructive" onClick={discard} onKeyDown={onKeyDown}>
-                Descartar
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={descriptionId}
+            className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-border bg-surface p-6 shadow-xl"
+          >
+            <p id={titleId} className="text-base font-semibold text-text">
+              {confirming ? 'Confirmando o lote…' : 'Descartar o lote?'}
+            </p>
+            <p id={descriptionId} className="text-sm text-text-muted">
+              {confirming
+                ? 'Aguarde: o lote está sendo salvo e a tela muda sozinha quando terminar.'
+                : items.length === 1
+                  ? 'O item ainda não confirmado será perdido.'
+                  : `Os ${items.length} itens ainda não confirmados serão perdidos.`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button ref={keepRef} type="button" onClick={keep} onKeyDown={onKeyDown}>
+                Continuar
               </Button>
-            )}
+              {confirming ? null : (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={discard}
+                  onKeyDown={onKeyDown}
+                >
+                  Descartar
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       ) : null}

@@ -57,7 +57,7 @@ function serveHeld() {
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 async function startConfirm() {
-  await screen.findByRole('heading', { level: 2, name: 'Lote' });
+  await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
   await settle();
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar lote' }));
   await waitFor(() =>
@@ -68,7 +68,7 @@ async function startConfirm() {
 }
 
 describe('Lote com a confirmação pendente', () => {
-  it('trava a edição, a remoção e "Adicionar mais"; no fim o localStorage fica limpo', async () => {
+  it('trava a edição, a remoção e "Adicionar mais alimentos"; no fim o localStorage fica limpo', async () => {
     seedBatch();
     const { gate } = serveHeld();
     const { router } = renderWithSession(BATCH);
@@ -81,7 +81,11 @@ describe('Lote com a confirmação pendente', () => {
       (screen.getByRole('button', { name: 'Remover Arroz branco cozido' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    expect(screen.queryByRole('link', { name: 'Adicionar mais' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Adicionar mais alimentos' })).toBeNull();
+    expect(
+      (screen.getByRole('button', { name: 'Adicionar mais alimentos' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
 
     gate.resolve();
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
@@ -132,7 +136,7 @@ describe('Lote com a confirmação pendente', () => {
 
     // A ida forçada ao login (sessão encerrada) passa pelo guarda e desmonta o fluxo.
     await act(() => router.navigate('/login'));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Lote' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Confirmar lote' })).toBeNull());
 
     gate.resolve();
     await waitFor(() => expect(localStorage.getItem(STORAGE_KEY)).toBeNull());

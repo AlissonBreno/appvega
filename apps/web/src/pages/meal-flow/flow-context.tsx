@@ -1,3 +1,4 @@
+import type { Macros } from '@vega/domain';
 import { createContext, use, type ReactNode } from 'react';
 import { DialogTitle } from '~/components/ui/shadcn/dialog';
 
@@ -5,6 +6,16 @@ export type Flow = {
   /** Dia do fluxo (`?d=`, já validado). */
   date: string;
   mealId: string;
+  /** Nome da refeição (ou `null` enquanto o dia carrega). */
+  mealName: string | null;
+  /** Emoji da refeição (ou `null` enquanto o dia carrega). */
+  mealEmoji: string | null;
+  /** Subtítulo padrão: "Refeição · Dia" (ou só o dia). */
+  subtitle: string;
+  /** Metas do dia para as barras de macro da porção. */
+  goals: Macros | null;
+  /** Fecha o fluxo e volta para a Home do dia. */
+  close: () => void;
   /** Desktop: o fluxo é um diálogo e o título de cada tela é o título dele. */
   dialog: boolean;
   /** No celular, id do título da tela, que dá nome ao painel. */

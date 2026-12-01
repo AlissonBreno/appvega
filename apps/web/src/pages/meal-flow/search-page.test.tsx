@@ -151,7 +151,7 @@ describe('Busca', () => {
     await screen.findByRole('list', { name: 'Resultados' });
 
     await router.navigate(`/refeicao/${MEAL_ID}/alimento/${FOOD_ID}?d=${DATE}`);
-    await screen.findByRole('button', { name: 'Adicionar' });
+    await screen.findByRole('button', { name: 'ADICIONAR' });
     await router.navigate(-1);
     const input = (await screen.findByLabelText('Buscar alimento')) as HTMLInputElement;
     expect(input.value).toBe('ar');
@@ -215,9 +215,44 @@ describe('Fluxo da refeição: apresentação', () => {
     serve();
     const { router } = renderWithSession(PATH);
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByRole('button', { name: 'Fechar' })).toHaveLength(1);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Fechar' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(router.state.location.search).toBe(`?d=${DATE}`);
+  });
+
+  it('sem rascunho não oferece "Voltar ao lote"; com itens, voltar retorna ao lote', async () => {
+    serve();
+    const { router, unmount } = renderWithSession(PATH);
+    await screen.findByRole('heading', { level: 2, name: 'Adicionar alimento' });
+    expect(screen.queryByRole('button', { name: 'Voltar ao lote' })).toBeNull();
+    unmount();
+
+    localStorage.setItem(
+      `vega:batch:${DATE}:${MEAL_ID}`,
+      JSON.stringify({
+        batchId: '0193f0a0-0000-7000-8000-000000000401',
+        items: [
+          {
+            key: 'k1',
+            foodId: FOOD_ID,
+            name: 'Arroz branco cozido',
+            emoji: '🍚',
+            grams: 150,
+            per100: { kcal: 128, carbG: 28.1, proteinG: 2.5, fatG: 0.2 },
+            source: 'taco',
+          },
+        ],
+      }),
+    );
+    const second = renderWithSession(PATH);
+    const back = await screen.findByRole('button', { name: 'Voltar ao lote' });
+    fireEvent.click(back);
+    await waitFor(() =>
+      expect(second.router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/lote`),
+    );
+    expect(second.router.state.location.search).toBe(`?d=${DATE}`);
+    expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/buscar`);
   });
 
   it('no celular abre em tela cheia, sem diálogo e sem a barra de abas; Esc volta para a Home', async () => {

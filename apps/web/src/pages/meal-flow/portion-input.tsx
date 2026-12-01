@@ -12,6 +12,7 @@ import { Button } from '~/components/ui/shadcn/button';
 import { Input } from '~/components/ui/shadcn/input';
 import { Label } from '~/components/ui/shadcn/label';
 import { formatGrams } from '~/lib/format';
+import { cn } from '~/lib/utils';
 
 /** "Informe entre 1 g e 5.000 g" */
 export const PORTION_RANGE_MESSAGE = `Informe entre ${formatGrams(PORTION_MIN_G)} e ${formatGrams(PORTION_MAX_G)}`;
@@ -29,10 +30,10 @@ export const portionText = (grams: number): string => String(grams).replace('.',
 
 const clamp = (grams: number) => Math.min(PORTION_MAX_G, Math.max(PORTION_MIN_G, grams));
 
-type Props = { value: string; onChange: (value: string) => void };
+type Props = { value: string; onChange: (value: string) => void; disabled?: boolean };
 
 /** Quantidade em gramas: campo decimal pt-BR, ±10 g e atalhos. Controlado pelo texto. */
-export function PortionInput({ value, onChange }: Props) {
+export function PortionInput({ value, onChange, disabled = false }: Props) {
   const inputId = useId();
   const errorId = useId();
   const grams = parsePortion(value);
@@ -40,15 +41,19 @@ export function PortionInput({ value, onChange }: Props) {
   const step = (delta: number) => onChange(portionText(clamp(round1(current + delta))));
 
   return (
-    <div className="flex flex-col gap-3">
-      <Label htmlFor={inputId}>Quantidade em gramas</Label>
+    <section className="flex flex-col gap-4">
+      <Label htmlFor={inputId} className="text-base leading-[1.3] font-medium text-text">
+        Quantidade em gramas
+      </Label>
       <div className="flex items-center gap-2">
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon"
+          disabled={disabled}
           aria-label={`Menos ${PORTION_STEP_G} g`}
           onClick={() => step(-PORTION_STEP_G)}
+          className="rounded-xl bg-surface-nested text-text hover:bg-surface-nested/80"
         >
           <Minus aria-hidden="true" />
         </Button>
@@ -59,24 +64,27 @@ export function PortionInput({ value, onChange }: Props) {
             inputMode="decimal"
             autoComplete="off"
             value={value}
+            disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
             aria-invalid={grams === null}
             aria-describedby={errorId}
-            className="pr-8 text-center text-lg font-semibold tabular-nums"
+            className="rounded-xl border-border bg-surface pr-8 text-center text-base font-medium tabular-nums"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted"
+            className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-text-muted"
           >
             g
           </span>
         </div>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon"
+          disabled={disabled}
           aria-label={`Mais ${PORTION_STEP_G} g`}
           onClick={() => step(PORTION_STEP_G)}
+          className="rounded-xl bg-surface-nested text-text hover:bg-surface-nested/80"
         >
           <Plus aria-hidden="true" />
         </Button>
@@ -84,19 +92,33 @@ export function PortionInput({ value, onChange }: Props) {
       <p id={errorId} aria-live="polite" className="text-sm text-danger-text empty:hidden">
         {grams === null ? PORTION_RANGE_MESSAGE : null}
       </p>
-      <div role="group" aria-label="Atalhos de porção" className="flex flex-wrap gap-2">
-        {PORTION_SHORTCUTS_G.map((shortcut) => (
-          <Button
-            key={shortcut}
-            type="button"
-            variant={grams === shortcut ? 'secondary' : 'outline'}
-            aria-pressed={grams === shortcut}
-            onClick={() => onChange(portionText(shortcut))}
-          >
-            {formatGrams(shortcut)}
-          </Button>
-        ))}
+      <div
+        role="group"
+        aria-label="Atalhos de porção"
+        className="flex items-center gap-2 overflow-x-auto pb-0.5"
+      >
+        {PORTION_SHORTCUTS_G.map((shortcut) => {
+          const selected = grams === shortcut;
+          return (
+            <Button
+              key={shortcut}
+              type="button"
+              variant="ghost"
+              disabled={disabled}
+              aria-pressed={selected}
+              onClick={() => onChange(portionText(shortcut))}
+              className={cn(
+                'shrink-0 rounded-full px-4 font-medium',
+                selected
+                  ? 'bg-text text-background hover:bg-text/90 hover:text-background'
+                  : 'bg-surface-nested text-text hover:bg-surface-nested/80',
+              )}
+            >
+              {formatGrams(shortcut)}
+            </Button>
+          );
+        })}
       </div>
-    </div>
+    </section>
   );
 }

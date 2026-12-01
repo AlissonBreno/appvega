@@ -1,139 +1,196 @@
-import { scalePer100, todayLocal, type Entry } from '@vega/domain';
+import { todayLocal, type Entry, type Macros } from '@vega/domain';
+import { Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiRequestError, NetworkError } from '~/api/client';
 import { useDay, useUpdateEntry } from '~/api/diary';
 import { Button, buttonVariants } from '~/components/ui/shadcn/button';
+import { useDesktop } from '~/hooks/use-desktop';
 import { useOnline } from '~/hooks/use-online';
-import { formatGrams, formatKcal, formatKcalPrecise } from '~/lib/format';
 import { dayHref, isIsoDay, longDate } from '~/pages/home/dates';
-import { PortionInput, parsePortion, portionText } from '~/pages/meal-flow/portion-input';
+import { FlowContext } from '~/pages/meal-flow/flow-context';
+import { FlowContainer, FlowScreen } from '~/pages/meal-flow/flow-frame';
+import { parsePortion, portionText } from '~/pages/meal-flow/portion-input';
+import { PortionView } from '~/pages/meal-flow/portion-view';
 
-const DASH = '—';
+/** Lido pelo `AppShell`: no celular, a edição cobre a tela e a barra de abas some. */
+export const handle = { coversShell: true };
 
-function saveErrorMessage(error: unknown): string {
+const saveErrorMessage = (error: unknown): string => {
   if (error instanceof NetworkError) return 'Sem conexão. Tente de novo.';
   if (error instanceof ApiRequestError && error.status === 404) {
     return 'Este registro não existe mais.';
   }
   return 'Não foi possível salvar. Tente de novo.';
-}
+};
 
-/** Prévia da porção com o `per100` congelado no registro (nunca o alimento como está hoje). */
-function EntryPortion({ entry, date }: { entry: Entry; date: string }) {
-  const navigate = useNavigate();
+type EntryPortionProps = {
+  entry: Entry;
+  date: string;
+  mealEmoji: string;
+  subtitle: string;
+  goals: Macros;
+  onClose: () => void;
+};
+
+/** Edição da porção com o `per100` congelado no registro (nunca o alimento como está hoje). */
+const EntryPortion = ({
+  entry,
+  date,
+  mealEmoji,
+  subtitle,
+  goals,
+  onClose,
+}: EntryPortionProps) => {
   const online = useOnline();
   const update = useUpdateEntry(date);
-  const previewId = useId();
   const [text, setText] = useState(() => portionText(entry.grams));
   const grams = parsePortion(text);
-  const macros = grams === null ? null : scalePer100(entry.per100, grams);
-  const rows = [
-    ['Calorias', macros ? formatKcalPrecise(macros.kcal) : DASH],
-    ['Carboidratos', macros ? formatGrams(macros.carbG) : DASH],
-    ['Proteínas', macros ? formatGrams(macros.proteinG) : DASH],
-    ['Gorduras', macros ? formatGrams(macros.fatG) : DASH],
-  ] as const;
 
   const save = () => {
     if (grams === null || update.isPending) return;
     if (grams === entry.grams) {
-      void navigate(dayHref(date));
+      onClose();
       return;
     }
-    update.mutate({ id: entry.id, grams }, { onSuccess: () => void navigate(dayHref(date)) });
+    update.mutate({ id: entry.id, grams }, { onSuccess: onClose });
   };
 
   return (
-    <>
-      <p className="text-sm text-text-muted">
-        {formatKcal(entry.per100.kcal)} / 100 g (valores de quando foi registrado)
-      </p>
-      <PortionInput value={text} onChange={setText} />
-      <section aria-labelledby={previewId} className="rounded-xl bg-surface-nested/60 p-4">
-        <h2 id={previewId} className="mb-2 text-sm font-semibold text-text-muted">
-          Na porção
-        </h2>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-          {rows.map(([label, value]) => (
-            <div key={label} className="flex flex-col">
-              <dt className="text-xs text-text-muted">{label}</dt>
-              <dd className="text-base font-semibold tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-      {update.isError ? (
-        <p role="alert" className="text-sm text-danger-text">
-          {saveErrorMessage(update.error)}
-        </p>
-      ) : null}
-      {!online ? (
-        <p className="text-sm text-text-muted">Sem conexão: salve quando estiver online.</p>
-      ) : null}
-      <Button
-        type="button"
-        size="lg"
-        aria-busy={update.isPending}
-        disabled={grams === null || update.isPending || !online}
-        onClick={save}
-      >
-        Salvar
-      </Button>
-    </>
+    <FlowScreen
+      title="Adicionando em"
+      subtitle={
+        <>
+          <span aria-hidden="true">{mealEmoji} </span>
+          {subtitle}
+        </>
+      }
+      onBack={onClose}
+      onClose={onClose}
+      footer={
+        <div className="flex flex-col gap-2">
+          {update.isError ? (
+            <p role="alert" className="text-sm text-danger-text">
+              {saveErrorMessage(update.error)}
+            </p>
+          ) : null}
+          {!online ? (
+            <p className="text-sm text-text-muted">Sem conexão: salve quando estiver online.</p>
+          ) : null}
+          <Button
+            type="button"
+            size="lg"
+            aria-busy={update.isPending}
+            disabled={grams === null || update.isPending || !online}
+            onClick={save}
+            className="w-full rounded-xl bg-text font-semibold text-background hover:bg-text/90"
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            SALVAR NA REFEIÇÃO
+          </Button>
+        </div>
+      }
+    >
+      <PortionView
+        emoji={entry.foodEmoji}
+        name={entry.foodName}
+        per100={entry.per100}
+        goals={goals}
+        gramsText={text}
+        onGramsChange={setText}
+        preciseKcal
+        disabled={update.isPending}
+      />
+    </FlowScreen>
   );
-}
+};
 
-/** `/registro/:entryId?d=`: muda as gramas de um registro do dia (lido do cache de `['day', d]`). */
+/**
+ * `/registro/:entryId?d=`: filha da Home, abre em diálogo no desktop e página `100dvh` no celular.
+ * Altera apenas as gramas (PATCH) usando o `per100` congelado do registro, fora do lote.
+ */
 export function Component() {
   const { entryId = '' } = useParams();
   const [params] = useSearchParams();
   const requested = params.get('d');
   const date = requested && isIsoDay(requested) ? requested : todayLocal();
+  const desktop = useDesktop();
+  const navigate = useNavigate();
+  const headingId = useId();
   const { data: day, isPending, isError, refetch } = useDay(date);
   const found = day?.meals
     .flatMap((meal) => meal.entries.map((entry) => ({ meal, entry })))
     .find(({ entry }) => entry.id === entryId);
+
   const back = dayHref(date);
+  const close = () => void navigate(back);
+  const subtitle = found ? `${found.meal.name} · ${longDate(date)}` : longDate(date);
+  const flow = {
+    date,
+    mealId: found?.meal.id ?? '',
+    mealName: found?.meal.name ?? null,
+    mealEmoji: found?.meal.emoji ?? null,
+    subtitle,
+    goals: day?.goals ?? null,
+    close,
+    dialog: desktop,
+    headingId,
+  };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-4 p-4">
-      {found ? (
-        <>
-          <h1 className="text-2xl font-bold">
-            <span aria-hidden="true">{found.entry.foodEmoji} </span>
-            {found.entry.foodName}
-          </h1>
-          <p className="text-sm text-text-muted">
-            Editar registro · {found.meal.name} · {longDate(date)}
-          </p>
-          <EntryPortion key={found.entry.id} entry={found.entry} date={date} />
-        </>
-      ) : day ? (
-        <>
-          <h1 className="text-2xl font-bold">Registro não encontrado</h1>
-          <p className="text-text-muted">Ele pode ter sido removido ou ainda estar sendo salvo.</p>
-        </>
-      ) : (
-        <>
-          <h1 className="text-2xl font-bold">Editar registro</h1>
-          {isPending ? (
-            <p role="status" className="text-text-muted">
-              Carregando o registro…
+    <FlowContainer desktop={desktop} headingId={headingId} onClose={close}>
+      <FlowContext value={flow}>
+        {found && day ? (
+          <EntryPortion
+            key={found.entry.id}
+            entry={found.entry}
+            date={date}
+            mealEmoji={found.meal.emoji}
+            subtitle={subtitle}
+            goals={day.goals}
+            onClose={close}
+          />
+        ) : day ? (
+          <FlowScreen
+            title="Registro não encontrado"
+            subtitle={longDate(date)}
+            onBack={close}
+            onClose={close}
+            bodyClassName="flex flex-col gap-4"
+          >
+            <p className="text-text-muted">
+              Ele pode ter sido removido ou ainda estar sendo salvo.
             </p>
-          ) : isError ? (
-            <div role="alert" className="flex flex-col items-start gap-2">
-              <p className="text-danger-text">Não foi possível carregar o dia.</p>
-              <Button type="button" variant="outline" onClick={() => void refetch()}>
-                Tentar de novo
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
-      <Link to={back} className={buttonVariants({ variant: 'ghost', className: 'self-start' })}>
-        Voltar ao dia
-      </Link>
-    </main>
+            <Link to={back} className={buttonVariants({ variant: 'ghost', className: 'self-start' })}>
+              Voltar ao dia
+            </Link>
+          </FlowScreen>
+        ) : (
+          <FlowScreen
+            title="Editar registro"
+            subtitle={longDate(date)}
+            onBack={close}
+            onClose={close}
+            bodyClassName="flex flex-col gap-4"
+          >
+            {isPending ? (
+              <p role="status" className="text-text-muted">
+                Carregando o registro…
+              </p>
+            ) : isError ? (
+              <div role="alert" className="flex flex-col items-start gap-2">
+                <p className="text-danger-text">Não foi possível carregar o dia.</p>
+                <Button type="button" variant="outline" onClick={() => void refetch()}>
+                  Tentar de novo
+                </Button>
+              </div>
+            ) : null}
+            <Link to={back} className={buttonVariants({ variant: 'ghost', className: 'self-start' })}>
+              Voltar ao dia
+            </Link>
+          </FlowScreen>
+        )}
+      </FlowContext>
+    </FlowContainer>
   );
 }

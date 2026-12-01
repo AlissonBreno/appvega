@@ -378,7 +378,7 @@ describe('Alimento próprio: voltar e editar a partir da porção', () => {
     );
 
     await act(() => router.navigate(`/refeicao/${MEAL_ID}/alimento/${FOOD_ID}?d=${DATE}`));
-    await screen.findByRole('heading', { level: 2, name: /Arroz branco cozido/ });
+    await screen.findByRole('heading', { level: 3, name: /Arroz branco cozido/ });
     expect(screen.queryByRole('link', { name: 'Editar alimento' })).toBeNull();
   });
 

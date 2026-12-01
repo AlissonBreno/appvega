@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { scalePer100, sumMacros, type BatchResponse, type Day } from '@vega/domain';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatKcal } from '~/lib/format';
+import { formatGrams, formatKcalNumber } from '~/lib/format';
 import { DATE, day, FOOD_ID, MEAL_ID } from '~/test/fixtures';
 import { deferred } from '~/test/query';
 import { renderWithSession } from '~/test/render-with-session';
@@ -54,6 +54,7 @@ function serve(respond: (call: number) => Response | Promise<Response>) {
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json({ ...day, date: String(params.date) } satisfies Day),
     ),
+    http.get('*/api/v1/foods', () => HttpResponse.json([])),
     http.post('*/api/v1/days/:date/batches', async ({ request }) => {
       posts.push((await request.json()) as Body);
       return respond(posts.length);
@@ -77,17 +78,20 @@ describe('Lote', () => {
     seedBatch();
     serve(created);
     renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 2, name: 'Lote' });
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
 
     const arroz = screen.getByLabelText('Gramas de Arroz branco cozido') as HTMLInputElement;
     expect(arroz.value).toBe('150');
-    const totals = screen.getByRole('region', { name: 'Total do lote' });
+    const totals = screen.getByRole('region', { name: 'Totais do lote' });
     const expected = sumMacros([scalePer100(arrozPer100, 150), scalePer100(feijaoPer100, 100)]);
-    expect(within(totals).getByText(formatKcal(expected.kcal))).toBeTruthy();
+    expect(within(totals).getByText(formatKcalNumber(expected.kcal))).toBeTruthy();
+    expect(within(totals).getByText(formatGrams(expected.carbG))).toBeTruthy();
+    expect(within(totals).getByText(formatGrams(expected.proteinG))).toBeTruthy();
+    expect(within(totals).getByText(formatGrams(expected.fatG))).toBeTruthy();
 
     fireEvent.change(arroz, { target: { value: '200' } });
     const after = sumMacros([scalePer100(arrozPer100, 200), scalePer100(feijaoPer100, 100)]);
-    expect(within(totals).getByText(formatKcal(after.kcal))).toBeTruthy();
+    expect(within(totals).getByText(formatKcalNumber(after.kcal))).toBeTruthy();
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).items[0].grams).toBe(200);
 
     fireEvent.change(arroz, { target: { value: '0' } });
@@ -101,11 +105,55 @@ describe('Lote', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).items).toHaveLength(1);
   });
 
+  it('remover o último item volta para a busca', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        batchId: BATCH_ID,
+        items: [
+          {
+            key: 'k1',
+            foodId: FOOD_ID,
+            name: 'Arroz branco cozido',
+            emoji: '🍚',
+            grams: 150,
+            per100: arrozPer100,
+            source: 'taco',
+          },
+        ],
+      }),
+    );
+    serve(created);
+    const { router } = renderWithSession(PATH);
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Arroz branco cozido' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/buscar`));
+    expect(router.state.location.search).toBe(`?d=${DATE}`);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Adicionar alimento' })).toBeTruthy();
+  });
+
+  it('"Adicionar mais alimentos" volta à busca, e o voltar da busca retorna ao lote', async () => {
+    seedBatch();
+    serve(created);
+    const { router } = renderWithSession(PATH);
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Adicionar mais alimentos' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/buscar`));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Voltar ao lote' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/lote`));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('o primeiro "Confirmar" falha na rede e o segundo envia o mesmo id', async () => {
     seedBatch();
     const posts = serve((call) => (call === 1 ? HttpResponse.error() : created()));
     const { router } = renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 2, name: 'Lote' });
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
 
     fireEvent.click(confirmButton());
     expect(await screen.findByText('Sem conexão. Tente de novo.')).toBeTruthy();
@@ -136,7 +184,7 @@ describe('Lote', () => {
       return created();
     });
     const { router } = renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 2, name: 'Lote' });
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
 
     fireEvent.click(confirmButton());
     fireEvent.click(confirmButton());
@@ -153,7 +201,7 @@ describe('Lote', () => {
     seedBatch();
     serve(created);
     const { router } = renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 2, name: 'Lote' });
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
 
     fireEvent.click(confirmButton());
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
@@ -177,7 +225,7 @@ describe('Lote', () => {
       ),
     );
     renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 2, name: 'Lote' });
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
 
     fireEvent.click(confirmButton());
     expect(await screen.findByText('Há alimentos indisponíveis no lote')).toBeTruthy();
@@ -194,15 +242,15 @@ describe('Lote', () => {
     serve(created);
     vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
     renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 2, name: 'Lote' });
+    await screen.findByRole('heading', { level: 2, name: 'Confirmar lote' });
     expect(confirmButton().disabled).toBe(true);
   });
 
-  it('vazio, mostra o aviso e "Confirmar lote" desabilitado', async () => {
+  it('vazio, redireciona para a busca', async () => {
     serve(created);
-    renderWithSession(PATH);
-    await screen.findByRole('heading', { level: 2, name: 'Lote' });
-    expect(screen.getByText('O lote está vazio.')).toBeTruthy();
-    expect(confirmButton().disabled).toBe(true);
+    const { router } = renderWithSession(PATH);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/buscar`));
+    expect(router.state.location.search).toBe(`?d=${DATE}`);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Adicionar alimento' })).toBeTruthy();
   });
 });

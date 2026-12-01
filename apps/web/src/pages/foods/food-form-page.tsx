@@ -18,7 +18,8 @@ import { Input } from '~/components/ui/shadcn/input';
 import { Label } from '~/components/ui/shadcn/label';
 import { useOnline } from '~/hooks/use-online';
 import { formatGrams, formatKcal } from '~/lib/format';
-import { FlowContext, FlowHeading, type Flow } from '~/pages/meal-flow/flow-context';
+import { FlowContext, useFlow, type Flow } from '~/pages/meal-flow/flow-context';
+import { FlowScreen } from '~/pages/meal-flow/flow-frame';
 import { EmojiField, isSingleEmoji, useEmojiSuggestionOnBlur } from './emoji-field';
 
 /** Micronutrientes opcionais: chaves de `nutrients` (as colunas da TACO) e unidade, por 100 g. */
@@ -475,13 +476,23 @@ function StandalonePage({ title, children }: FrameProps) {
   );
 }
 
-/** Dentro do fluxo da refeição: o título é o h2 do fluxo (o h1 da página é a data da Home). */
+/** Dentro do fluxo da refeição: cabeçalho e corpo rolável no quadro do fluxo. */
 function FlowFrame({ title, children }: FrameProps) {
+  const { mealEmoji, subtitle, close } = useFlow();
   return (
-    <>
-      <FlowHeading>{title}</FlowHeading>
+    <FlowScreen
+      title={title}
+      subtitle={
+        <>
+          {mealEmoji ? <span aria-hidden="true">{mealEmoji} </span> : null}
+          {subtitle}
+        </>
+      }
+      onClose={close}
+      bodyClassName="flex flex-col gap-4"
+    >
       {children}
-    </>
+    </FlowScreen>
   );
 }
 

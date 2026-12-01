@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { normalizeText, type FoodListItem } from '@vega/domain';
 import { Check, Star } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   prefetchFood,
   SEARCH_DEBOUNCE_MS,
@@ -18,7 +18,9 @@ import { useDebouncedValue } from '~/hooks/use-debounced-value';
 import { useOnline } from '~/hooks/use-online';
 import { formatKcal } from '~/lib/format';
 import { cn } from '~/lib/utils';
-import { FlowHeading, useFlow } from './flow-context';
+import { useBatchState } from './batch-context';
+import { useFlow } from './flow-context';
+import { FlowScreen } from './flow-frame';
 
 const FAVORITES = 'favoritos';
 
@@ -67,7 +69,9 @@ function FoodRow({ food, href, online, onPrefetch, onToggleFavorite }: ItemProps
 
 /** Busca de alimentos do fluxo: Todos/Favoritos, estrela e atalho para criar um alimento. */
 export function Component() {
-  const { date, mealId } = useFlow();
+  const { date, mealId, mealEmoji, subtitle, close } = useFlow();
+  const { items } = useBatchState();
+  const navigate = useNavigate();
   const inputId = useId();
   const [params, setParams] = useSearchParams();
   // O campo é estado local; a URL só guarda o termo já assentado (ver o efeito abaixo).
@@ -171,9 +175,23 @@ export function Component() {
     results = <p className="text-sm text-text-muted">Buscando…</p>;
   }
 
+  const batchHref = `/refeicao/${mealId}/lote?d=${date}`;
+  const hasBatch = items.length > 0;
+
   return (
-    <>
-      <FlowHeading>Adicionar alimento</FlowHeading>
+    <FlowScreen
+      title="Adicionar alimento"
+      subtitle={
+        <>
+          {mealEmoji ? <span aria-hidden="true">{mealEmoji} </span> : null}
+          {subtitle}
+        </>
+      }
+      onBack={hasBatch ? () => void navigate(batchHref, { replace: true }) : undefined}
+      backLabel="Voltar ao lote"
+      onClose={close}
+      bodyClassName="flex flex-col gap-4"
+    >
       <div className="flex flex-col gap-2">
         <Label htmlFor={inputId}>Buscar alimento</Label>
         <Input
@@ -210,6 +228,6 @@ export function Component() {
             ? '1 alimento encontrado'
             : `${data.length} alimentos encontrados`}
       </p>
-    </>
+    </FlowScreen>
   );
 }
