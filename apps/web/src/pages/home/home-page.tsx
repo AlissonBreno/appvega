@@ -1,5 +1,6 @@
 import { usePrefetchQuery } from '@tanstack/react-query';
 import { addDays, todayLocal } from '@vega/domain';
+import { useState } from 'react';
 import { useOutlet, useSearchParams } from 'react-router';
 import { dayQuery, useDay, useDeleteEntry } from '~/api/diary';
 import { ScreenHeader } from '~/components/shared/screen-header';
@@ -25,36 +26,60 @@ export function Component() {
   const covered = flow !== null && !desktop;
   const { data, isPending, isError, refetch } = useDay(date);
   const remove = useDeleteEntry(date);
+  const [openMealId, setOpenMealId] = useState<string | null>(null);
   // Ontem e amanhã ficam prontos para a troca de dia.
   usePrefetchQuery(dayQuery(addDays(date, -1)));
   usePrefetchQuery(dayQuery(addDays(date, 1)));
 
   const meals = data?.meals.filter((meal) => !meal.archived || meal.entries.length > 0) ?? [];
+  const todayGoalMet =
+    date === today &&
+    data !== undefined &&
+    data.goals.kcal > 0 &&
+    data.totals.kcal >= data.goals.kcal;
 
   return (
     <>
       <div inert={covered}>
-        <ScreenHeader icon="heart-rate" title="VEGA" subtitle={longDate(date)} />
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
-          <WeekSelector date={date} today={today} />
+        <ScreenHeader icon="heart-rate" title="VEGA" subtitle={longDate(date)} align="wide" />
+        {/* Compensa o padding do AppShell (p-4 pb-28 / lg:pb-4) e o mb-4 do ScreenHeader:
+            fica 32px em cima, 16px nas laterais e 128px embaixo no celular; 150px nas laterais e 32px embaixo no desktop. */}
+        <div className="-mx-4 -mt-4 flex flex-col gap-6 px-4 pt-8 pb-4 lg:px-[150px]">
+          <WeekSelector date={date} today={today} todayGoalMet={todayGoalMet} />
           {data ? (
-            <>
+            <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
               <DailyProgress totals={data.totals} goals={data.goals} />
-              {remove.isError ? (
-                <p role="alert" className="text-sm text-danger-text">
-                  Não foi possível remover o alimento. Tente de novo.
-                </p>
-              ) : null}
-              {meals.map((meal) => (
-                <MealCard
-                  key={meal.id}
-                  meal={meal}
-                  date={date}
-                  online={online}
-                  onRemove={(entryId) => remove.mutate(entryId)}
-                />
-              ))}
-            </>
+              <section
+                aria-labelledby="refeicoes-titulo"
+                className="flex min-w-0 flex-1 flex-col gap-4"
+              >
+                <h2
+                  id="refeicoes-titulo"
+                  className="text-2xl leading-[21px] font-bold text-text"
+                >
+                  Registro de Refeições
+                </h2>
+                {remove.isError ? (
+                  <p role="alert" className="text-sm text-danger-text">
+                    Não foi possível remover o alimento. Tente de novo.
+                  </p>
+                ) : null}
+                {meals.map((meal) => (
+                  <MealCard
+                    key={meal.id}
+                    meal={meal}
+                    goals={data.goals}
+                    date={date}
+                    online={online}
+                    open={openMealId === meal.id}
+                    onToggle={() =>
+                      setOpenMealId((current) => (current === meal.id ? null : meal.id))
+                    }
+                    onRemove={(entryId) => remove.mutate(entryId)}
+                  />
+                ))}
+              </section>
+            </div>
           ) : isPending ? (
             <p role="status" className="text-text-muted">
               Carregando o dia…

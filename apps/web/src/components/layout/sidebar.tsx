@@ -10,7 +10,7 @@ export function Sidebar() {
   const { pathname } = useLocation();
 
   return (
-    <aside className="bg-surface sticky top-0 flex h-dvh w-[232px] shrink-0 flex-col gap-8 border-r border-border px-4 pb-6">
+    <aside className="bg-surface flex min-h-0 w-[232px] shrink-0 flex-col gap-8 overflow-y-auto border-r border-border px-4 pb-6">
       <div className="-mx-4 flex flex-col items-start gap-2 border-b border-border px-4 py-4">
         <p className="text-text-muted min-h-8 text-sm leading-8">Olá,</p>
         {name ? <p className="text-text text-xl leading-[21px] font-bold">{name}</p> : null}

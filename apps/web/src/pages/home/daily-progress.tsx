@@ -1,76 +1,118 @@
 import type { Macros } from '@vega/domain';
-import { formatGrams, formatKcal, formatPercent } from '~/lib/format';
+import { formatGrams, formatKcal, formatKcalNumber } from '~/lib/format';
 
 type Props = { totals: Macros; goals: Macros };
 
-const RADIUS = 44;
+const RADIUS = 54;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-const percentOf = (value: number, goal: number): number => (goal > 0 ? (value / goal) * 100 : 0);
-
 const MACROS = [
-  { key: 'carbG', label: 'Carboidratos', color: 'bg-carb' },
-  { key: 'proteinG', label: 'Proteínas', color: 'bg-protein' },
-  { key: 'fatG', label: 'Gorduras', color: 'bg-fat' },
+  { key: 'carbG', emoji: '🍞', label: 'Carb', stroke: 'stroke-carb', fill: 'bg-carb' },
+  { key: 'proteinG', emoji: '🍗', label: 'Prot', stroke: 'stroke-protein', fill: 'bg-protein' },
+  { key: 'fatG', emoji: '🥑', label: 'Gord', stroke: 'stroke-fat', fill: 'bg-fat' },
 ] as const;
 
-/** Anel de calorias e três barras de macros; os números sempre aparecem em texto. */
-export function DailyProgress({ totals, goals }: Props) {
-  const kcalPercent = percentOf(totals.kcal, goals.kcal);
-  const filled = Math.min(kcalPercent, 100);
+const macroPercent = (consumed: number, goal: number): number =>
+  goal > 0 ? Math.min(100, Math.max(0, (consumed / goal) * 100)) : 0;
+
+/** Frações das três fatias do anel (carbo, proteína, gordura) comprimidas para caber no círculo. */
+const computeArcs = (totals: Macros, goals: Macros): number[] => {
+  const goalSum = goals.carbG + goals.proteinG + goals.fatG;
+  if (goalSum <= 0) return [0, 0, 0];
+
+  const raw = MACROS.map(({ key }) => Math.max(totals[key], 0) / goalSum);
+  const sum = raw.reduce((acc, value) => acc + value, 0);
+  const scale = sum > 1 ? 1 / sum : 1;
+  return raw.map((value) => value * scale);
+};
+
+/** Cartão de meta diária: anel de três cores com kcal no centro e três colunas de macros. */
+export const DailyProgress = ({ totals, goals }: Props) => {
+  const arcs = computeArcs(totals, goals);
+
   return (
-    <section aria-labelledby="progresso-titulo" className="rounded-xl bg-surface p-4 ring-1 ring-foreground/10">
-      <h2 id="progresso-titulo" className="sr-only">
-        Progresso do dia
-      </h2>
+    <section
+      aria-labelledby="progresso-titulo"
+      className="-mx-4 flex flex-col gap-6 rounded-none bg-surface p-6 lg:mx-0 lg:w-[480px] lg:shrink-0 lg:rounded-2xl"
+    >
       <div className="flex items-center gap-4">
-        <div className="relative size-28 shrink-0">
-          <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden="true">
-            <circle cx="50" cy="50" r={RADIUS} fill="none" strokeWidth="9" className="stroke-surface-nested" />
+        <div className="relative size-32 shrink-0">
+          <svg
+            width="128"
+            height="128"
+            viewBox="0 0 128 128"
+            className="size-full"
+            aria-hidden="true"
+          >
             <circle
-              cx="50"
-              cy="50"
+              cx="64"
+              cy="64"
               r={RADIUS}
               fill="none"
-              strokeWidth="9"
-              strokeLinecap="round"
-              className="stroke-primary motion-safe:transition-[stroke-dashoffset] motion-safe:duration-500"
-              strokeDasharray={CIRCUMFERENCE}
-              strokeDashoffset={CIRCUMFERENCE * (1 - filled / 100)}
+              strokeWidth="8"
+              className="stroke-border"
             />
+            {MACROS.map(({ key, stroke }, index) => {
+              const fraction = arcs[index] ?? 0;
+              if (fraction <= 0) return null;
+              const start = arcs.slice(0, index).reduce((acc, value) => acc + value, 0);
+              return (
+                <circle
+                  key={key}
+                  cx="64"
+                  cy="64"
+                  r={RADIUS}
+                  fill="none"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  className={stroke}
+                  strokeDasharray={`${fraction * CIRCUMFERENCE} ${CIRCUMFERENCE}`}
+                  strokeDashoffset={-start * CIRCUMFERENCE}
+                  transform="rotate(90 64 64)"
+                />
+              );
+            })}
           </svg>
-          <span className="absolute inset-0 flex items-center justify-center text-lg font-bold text-text">
-            {formatPercent(kcalPercent)}
-          </span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-[32px] leading-[37px] font-bold text-text">
+              {formatKcalNumber(totals.kcal)}
+            </span>
+            <span className="text-sm leading-[21px] text-text-muted">kcal</span>
+          </div>
         </div>
-        <p className="flex flex-col text-sm text-text-muted">
-          <span>Consumido</span>
-          <span className="text-xl font-bold text-text">{formatKcal(totals.kcal)}</span>
-          <span>Meta</span>
-          <span className="font-semibold text-text">{formatKcal(goals.kcal)}</span>
-        </p>
+        <div>
+          <h2 id="progresso-titulo" className="text-2xl leading-8 font-bold text-text">
+            Meta diária
+          </h2>
+          <p className="text-sm leading-[21px] text-text-muted">{formatKcal(goals.kcal)}</p>
+        </div>
       </div>
-      <ul className="mt-4 flex flex-col gap-3">
-        {MACROS.map(({ key, label, color }) => {
-          const percent = Math.min(percentOf(totals[key], goals[key]), 100);
+
+      <div className="flex gap-4">
+        {MACROS.map(({ key, emoji, label, fill }) => {
+          const grams = totals[key];
+          const goal = goals[key];
           return (
-            <li key={key}>
-              <p className="flex justify-between gap-2 text-sm">
-                <span className="font-medium text-text">{label}</span>
-                <span className="text-text-muted">
-                  {formatGrams(totals[key])} de {formatGrams(goals[key])}
+            <div key={key} className="flex min-w-0 flex-1 flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span aria-hidden="true">{emoji}</span>
+                <span className="text-base leading-[21px] font-bold text-text">
+                  {formatGrams(grams)}
                 </span>
-              </p>
-              <div aria-hidden="true" className="mt-1 h-2 overflow-hidden rounded-full bg-surface-nested">
+              </div>
+              <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-border">
                 <div
-                  className={`h-full rounded-full ${color} motion-safe:transition-[width] motion-safe:duration-500`}
-                  style={{ width: `${percent}%` }}
+                  className={`h-full rounded-full ${fill} motion-safe:transition-[width] motion-safe:duration-500`}
+                  style={{ width: `${macroPercent(grams, goal)}%` }}
                 />
               </div>
-            </li>
+              <span className="text-xs leading-[17px] text-text-muted">
+                {label} / {formatGrams(goal)}
+              </span>
+            </div>
           );
         })}
-      </ul>
+      </div>
     </section>
   );
-}
+};

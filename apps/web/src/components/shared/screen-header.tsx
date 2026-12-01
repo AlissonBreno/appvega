@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cn } from '~/lib/utils';
 
 /** Mesmos traços do `Icon` do protótipo (`deprecated/web`). */
 const GLYPHS = {
@@ -17,6 +18,8 @@ type ScreenHeaderProps = {
   icon: HeaderIcon;
   title: string;
   subtitle: string;
+  /** `wide` alinha o conteúdo ao corpo largo (`lg:px-[150px]`, como a Home); `narrow` segue `max-w-2xl`. */
+  align?: 'narrow' | 'wide';
 };
 
 const Glyph = ({ name }: { name: HeaderIcon }) => (
@@ -35,9 +38,19 @@ const Glyph = ({ name }: { name: HeaderIcon }) => (
 );
 
 /** Faixa das abas: ícone da marca, título e subtítulo, como no protótipo. */
-export const ScreenHeader = ({ icon, title, subtitle }: ScreenHeaderProps) => (
-  <header className="bg-surface -mx-4 -mt-4 mb-4 px-4 py-4">
-    <div className="mx-auto grid max-w-2xl grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+export const ScreenHeader = ({ icon, title, subtitle, align = 'narrow' }: ScreenHeaderProps) => (
+  <header
+    className={cn(
+      'bg-surface -mx-4 -mt-4 mb-4 px-4 py-4',
+      align === 'wide' && 'lg:px-[150px]',
+    )}
+  >
+    <div
+      className={cn(
+        'grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2',
+        align === 'narrow' && 'mx-auto max-w-2xl',
+      )}
+    >
       <Glyph name={icon} />
       <h1 className="text-text text-xl leading-6 font-bold">{title}</h1>
       <p className="text-text-muted col-span-2 text-sm leading-[21px]">{subtitle}</p>

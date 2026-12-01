@@ -7,6 +7,9 @@ const gramsFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
 const nutrientFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 const percentFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 
+/** `1108.4` → `'1.108'` (só o número, quando o rótulo `kcal` fica separado). */
+export const formatKcalNumber = (value: number): string => kcalFormat.format(value);
+
 /** `1108.4` → `'1.108 kcal'` */
 export function formatKcal(value: number): string {
   return `${kcalFormat.format(value)} kcal`;

@@ -1,57 +1,53 @@
-import { addDays, weekOf } from '@vega/domain';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
-import { buttonVariants } from '~/components/ui/shadcn/button';
 import { cn } from '~/lib/utils';
-import { dayHref, longDate, shortWeekday } from './dates';
+import { dayHref, longDate, weekDaysAround, weekdayInitial } from './dates';
 
-/** Sete dias da semana (segunda a domingo) do dia selecionado, com troca de semana. */
-export function WeekSelector({ date, today }: { date: string; today: string }) {
-  return (
-    <nav aria-label="Semana" className="flex items-center gap-1">
-      <Link
-        to={dayHref(addDays(date, -7))}
-        aria-label="Semana anterior"
-        className={buttonVariants({ variant: 'ghost', size: 'icon' })}
-      >
-        <ChevronLeft aria-hidden="true" />
-      </Link>
-      <ul className="grid min-w-0 flex-1 grid-cols-7 gap-1">
-        {weekOf(date).map((day) => {
-          const selected = day === date;
-          return (
-            <li key={day} className="min-w-0">
-              <Link
-                to={dayHref(day)}
-                aria-current={selected ? 'date' : undefined}
-                className={cn(
-                  'flex min-h-11 flex-col items-center justify-center rounded-lg px-1 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring',
-                  selected
-                    ? 'bg-primary font-semibold text-primary-foreground'
-                    : 'bg-surface-nested text-text',
-                  day === today && !selected && 'ring-1 ring-primary-text',
-                )}
-              >
-                {/* O nome acessível começa pelo texto visível ("seg. 30") e completa com a data
-                    por extenso, só para leitor de tela (WCAG 2.5.3, rótulo no nome). */}
-                <span>{shortWeekday(day)}</span>
-                <span className="text-sm font-medium">{Number(day.slice(8))}</span>
-                {day === today ? (
-                  <span className="text-[10px] leading-none font-semibold uppercase">hoje</span>
-                ) : null}
-                <span className="sr-only">, {longDate(day)}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <Link
-        to={dayHref(addDays(date, 7))}
-        aria-label="Próxima semana"
-        className={buttonVariants({ variant: 'ghost', size: 'icon' })}
-      >
-        <ChevronRight aria-hidden="true" />
-      </Link>
-    </nav>
-  );
-}
+type WeekSelectorProps = {
+  date: string;
+  today: string;
+  /** Verdadeiro quando o dia carregado é hoje e atingiu a meta diária de calorias. */
+  todayGoalMet?: boolean;
+};
+
+/** Sete pílulas centradas no dia selecionado (três antes e três depois), como no protótipo. */
+export const WeekSelector = ({ date, today, todayGoalMet = false }: WeekSelectorProps) => (
+  <nav aria-label="Semana">
+    <ul className="flex w-full items-center justify-between gap-2 lg:justify-center lg:gap-[60px]">
+      {weekDaysAround(date).map((day) => {
+        const selected = day === date;
+        const isToday = day === today;
+
+        return (
+          <li key={day} className="shrink-0">
+            <Link
+              to={dayHref(day)}
+              aria-current={selected ? 'date' : undefined}
+              className={cn(
+                'flex h-16 w-11 flex-col items-center justify-center gap-0.5 rounded-full border border-transparent text-text-muted outline-none focus-visible:ring-3 focus-visible:ring-ring',
+                selected && 'border-border bg-surface text-text',
+              )}
+            >
+              {/* O nome acessível começa pelo texto visível ("S 30") e completa com a data
+                  por extenso, só para leitor de tela (WCAG 2.5.3, rótulo no nome). */}
+              <span className="block text-center text-[11px] leading-[1.1] font-medium">
+                {weekdayInitial(day)}
+              </span>
+              <strong className="block text-center text-sm leading-[1.1] font-semibold">
+                {day.slice(8)}
+              </strong>
+              {isToday && todayGoalMet ? (
+                <span
+                  aria-hidden="true"
+                  className="block text-center text-[11px] leading-[1.1] font-medium"
+                >
+                  ✓
+                </span>
+              ) : null}
+              <span className="sr-only">, {longDate(day)}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  </nav>
+);
