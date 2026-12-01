@@ -16,13 +16,18 @@ export function FloatingTabBar() {
           end={end}
           className={({ isActive }) =>
             cn(
-              'focus-visible:ring-ring flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center rounded-full px-4 text-xs font-medium outline-none focus-visible:ring-2',
-              isActive ? 'bg-surface-nested text-primary-text' : 'text-text-muted',
+              'focus-visible:ring-ring flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center rounded-full px-4 text-xs relative font-medium outline-none focus-visible:ring-2',
+              isActive ? 'bg-surface-nested text-primary-text font-semibold' : 'text-text-muted',
             )
           }
         >
-          <Icon aria-hidden="true" className="size-5" />
-          {label}
+          {({ isActive }) => (
+            <>
+              {isActive ? <span data-active-indicator aria-hidden="true" className="bg-primary-text absolute bottom-1 h-0.5 w-6 rounded-full" /> : null}
+              <Icon aria-hidden="true" className="size-5" />
+              {label}
+            </>
+          )}
         </NavLink>
       ))}
     </nav>

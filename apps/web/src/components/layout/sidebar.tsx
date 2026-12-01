@@ -17,13 +17,18 @@ export function Sidebar() {
           end={end}
           className={({ isActive }) =>
             cn(
-              'focus-visible:ring-ring flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium outline-none focus-visible:ring-2',
-              isActive ? 'bg-surface-nested text-primary-text' : 'text-text-muted',
+              'focus-visible:ring-ring flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm relative font-medium outline-none focus-visible:ring-2',
+              isActive ? 'bg-surface-nested text-primary-text font-semibold' : 'text-text-muted',
             )
           }
         >
-          <Icon aria-hidden="true" className="size-5" />
-          {label}
+          {({ isActive }) => (
+            <>
+              {isActive ? <span data-active-indicator aria-hidden="true" className="bg-primary-text absolute inset-y-2 left-0 w-1 rounded-full" /> : null}
+              <Icon aria-hidden="true" className="size-5" />
+              {label}
+            </>
+          )}
         </NavLink>
       ))}
     </nav>

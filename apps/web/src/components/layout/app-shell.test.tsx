@@ -40,7 +40,33 @@ describe('AppShell', () => {
   });
 });
 
+describe('indicação do item ativo sem depender só de cor', () => {
+  it.each([375, 1280])('em %i px o link ativo tem negrito e barra indicadora', (width) => {
+    setViewportWidth(width);
+    renderShell('/perfil');
+    const active = screen.getByRole('link', { name: 'Perfil' });
+    expect(active.className).toContain('font-semibold');
+    expect(active.querySelector('[data-active-indicator]')).not.toBeNull();
+    const idle = screen.getByRole('link', { name: 'Início' });
+    expect(idle.querySelector('[data-active-indicator]')).toBeNull();
+  });
+});
+
 describe('roteador', () => {
+  it('em /refeicao/:id/buscar o Início continua atrás do fluxo', async () => {
+    const router = createMemoryRouter(routes, { initialEntries: ['/refeicao/almoco/buscar'] });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Buscar alimento' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeTruthy();
+  });
+
+  it('em / só o Início', async () => {
+    const router = createMemoryRouter(routes, { initialEntries: ['/'] });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Buscar alimento' })).toBeNull();
+  });
+
   it('em /perfil carrega a rota sob demanda', async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/perfil'] });
     render(<RouterProvider router={router} />);

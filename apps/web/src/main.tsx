@@ -4,11 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { Toaster } from '~/components/ui/shadcn/toast';
 import { ThemeProvider } from '~/theme/theme-provider';
 import { RouterProvider } from 'react-router';
+import { handlePreloadError } from './lib/preload-reload';
 import { createAppRouter } from './router';
 import './styles/globals.css';
 
 // Chunk lazy que falha após um deploy novo: recarrega para pegar os arquivos atuais.
-window.addEventListener('vite:preloadError', () => window.location.reload());
+window.addEventListener('vite:preloadError', handlePreloadError);
 
 const router = createAppRouter();
 const root = document.getElementById('root');

@@ -11,19 +11,25 @@ export const routes: RouteObject[] = [
       {
         Component: ShellLayout,
         children: [
-          { index: true, lazy: () => import('./pages/home/home-page') },
+          {
+            path: '/',
+            lazy: () => import('./pages/home/home-page'),
+            // Filha do Início: no desktop o fluxo abre como diálogo sobre a Home.
+            children: [
+              {
+                path: 'refeicao/:mealId',
+                lazy: () => import('./pages/meal-flow/meal-flow-layout'),
+                children: [
+                  { path: 'buscar', lazy: () => import('./pages/meal-flow/search-page') },
+                  { path: 'alimento/:foodId', lazy: () => import('./pages/meal-flow/portion-page') },
+                  { path: 'lote', lazy: () => import('./pages/meal-flow/batch-page') },
+                  { path: 'novo-alimento', lazy: () => import('./pages/foods/food-form-page') },
+                ],
+              },
+            ],
+          },
           { path: 'perfil', lazy: () => import('./pages/profile/profile-page') },
           { path: 'perfil/refeicoes', lazy: () => import('./pages/profile/meals/my-meals-page') },
-        ],
-      },
-      {
-        path: 'refeicao/:mealId',
-        lazy: () => import('./pages/meal-flow/meal-flow-layout'),
-        children: [
-          { path: 'buscar', lazy: () => import('./pages/meal-flow/search-page') },
-          { path: 'alimento/:foodId', lazy: () => import('./pages/meal-flow/portion-page') },
-          { path: 'lote', lazy: () => import('./pages/meal-flow/batch-page') },
-          { path: 'novo-alimento', lazy: () => import('./pages/foods/food-form-page') },
         ],
       },
       { path: 'registro/:entryId', lazy: () => import('./pages/entry/edit-entry-page') },
