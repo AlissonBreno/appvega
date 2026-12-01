@@ -17,14 +17,22 @@ TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/vega-smoke.XXXXXX")"
 ENV_FILE="${TMP_DIR}/smoke.env"
 OVERRIDE_FILE="${TMP_DIR}/smoke.override.yaml"
 
-compose() {
-  docker compose -p "$PROJECT" --env-file "$ENV_FILE" \
+# Variáveis exportadas no shell de quem roda teriam prioridade sobre o --env-file na
+# interpolação do compose; por isso saem do ambiente.
+SMOKE_VARS=(POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB VEGA_APP_PASSWORD JWT_SECRET WEB_PORT)
+compose_with() { # compose_with <env-file> <args...>
+  local env_file="$1" unset_args=() var
+  shift
+  for var in "${SMOKE_VARS[@]}"; do unset_args+=(-u "$var"); done
+  env "${unset_args[@]}" docker compose -p "$PROJECT" --env-file "$env_file" \
     -f "${REPO_ROOT}/compose.yaml" -f "$OVERRIDE_FILE" --profile app "$@"
 }
+compose() { compose_with "$ENV_FILE" "$@"; }
 
 cleanup() {
   local code=$?
-  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  # --rmi local: apaga as imagens vega-smoke-* (o cache de build do BuildKit continua).
+  compose down -v --remove-orphans --rmi local >/dev/null 2>&1 || true
   rm -rf "$TMP_DIR"
   exit "$code"
 }
@@ -116,6 +124,23 @@ check_cache_control() { # check_cache_control <caminho> <valor>
 
 status_of() { curl -sS -o /dev/null -w '%{http_code}' "${BASE}$1" || true; }
 
+# --- Pré-checagem: sem VEGA_APP_PASSWORD o compose recusa subir o Postgres --------------------
+# (senão o init abortaria depois do initdb e o restart deixaria um banco sem vega_app).
+grep -v '^VEGA_APP_PASSWORD=' "$ENV_FILE" >"${TMP_DIR}/no-app-password.env"
+if compose_with "${TMP_DIR}/no-app-password.env" config -q >/dev/null 2>&1; then
+  fail "compose recusa subir sem VEGA_APP_PASSWORD"
+else
+  ok "compose recusa subir sem VEGA_APP_PASSWORD"
+fi
+# Sem perfil e sem override: como o `pnpm db:up`. O compose tem que falhar citando a variável.
+DEV_CONFIG="$(env -u VEGA_APP_PASSWORD docker compose -p "$PROJECT" --env-file "${TMP_DIR}/no-app-password.env" \
+  -f "${REPO_ROOT}/compose.yaml" config -q 2>&1 && echo 'config aceita' || true)"
+if [[ "$DEV_CONFIG" == *"required variable VEGA_APP_PASSWORD"* && "$DEV_CONFIG" != *"config aceita"* ]]; then
+  ok "uso de dev (só postgres) avisa que falta VEGA_APP_PASSWORD"
+else
+  fail "uso de dev (só postgres) avisa que falta VEGA_APP_PASSWORD"
+fi
+
 # --- Subida -----------------------------------------------------------------------------------
 echo "Subindo a stack ${PROJECT} em ${BASE} (pode demorar no primeiro build)..."
 if ! compose up -d --build --wait --wait-timeout 300 >"${TMP_DIR}/up.log" 2>&1; then
@@ -137,9 +162,8 @@ else
 fi
 
 # --- Web --------------------------------------------------------------------------------------
-# O index.html usa <title>Vega</title> (o manifest usa VEGA): a comparação ignora maiúsculas.
-check "/ tem <title>VEGA" grep -qi '<title>VEGA' <<<"$(curl -sS "${BASE}/" || true)"
-check "rota do SPA (/diario) cai no index.html" grep -qi '<title>VEGA' <<<"$(curl -sS "${BASE}/diario" || true)"
+check "/ tem <title>VEGA" grep -q '<title>VEGA' <<<"$(curl -sS "${BASE}/" || true)"
+check "rota do SPA (/diario) cai no index.html" grep -q '<title>VEGA' <<<"$(curl -sS "${BASE}/diario" || true)"
 
 for path in / /index.html /sw.js /assets/nao-existe.js /api/v1/health; do
   check_security_headers "$path"
@@ -167,7 +191,8 @@ port_closed() {
   published="$(compose port "$1" "$2" 2>/dev/null || true)"
   [[ -z "$published" || "$published" == ":0" ]]
 }
-check "postgres:5432 sem porta publicada" port_closed postgres 5432
+# O compose.yaml publica 127.0.0.1:5432 para o `pnpm dev`; aqui vale o override de produção.
+check "postgres:5432 sem porta publicada (com o override de produção)" port_closed postgres 5432
 check "api:3000 sem porta publicada" port_closed api 3000
 
 # --- Usuários ---------------------------------------------------------------------------------

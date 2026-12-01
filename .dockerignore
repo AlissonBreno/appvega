@@ -1,8 +1,8 @@
 # Contexto de build na raiz (apps/api/Dockerfile e apps/web/Dockerfile).
 # Nada de segredos, dependências, builds locais ou pastas fora do git.
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 .git
 .github
 .cursor

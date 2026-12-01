@@ -2,7 +2,10 @@
 #   Só o banco (para o `pnpm dev`):     docker compose up -d postgres          (pnpm db:up)
 #   Tudo em Docker, igual à produção:   docker compose --profile app up --build (pnpm stack)
 # As variáveis vêm do .env da raiz (não versionado; veja .env.example).
-# Os scripts de infra/postgres/init/ só rodam com o volume vazio. Para recriar: docker compose down -v
+# Obrigatórias: POSTGRES_PASSWORD e VEGA_APP_PASSWORD (hex/alfanumérica: entra no DATABASE_URL).
+# Os scripts de infra/postgres/init/ só rodam com o volume vazio. Se o init falhar, ou para
+# recriar o banco: docker compose down -v
+# O Postgres publica 127.0.0.1:5432 para o `pnpm dev`, também no `pnpm stack` (em produção não).
 name: vega
 
 services:
@@ -14,7 +17,7 @@ services:
       # o banco `vega` é criado pelo init, com dono `vega_app`.
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
-      VEGA_APP_PASSWORD: ${VEGA_APP_PASSWORD:-}
+      VEGA_APP_PASSWORD: ${VEGA_APP_PASSWORD:?defina VEGA_APP_PASSWORD no .env (senha do usuário vega_app da API)}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -33,7 +36,7 @@ services:
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://vega_app:${VEGA_APP_PASSWORD:-}@postgres:5432/vega?schema=public
+      DATABASE_URL: postgresql://vega_app:${VEGA_APP_PASSWORD}@postgres:5432/vega?schema=public
       JWT_SECRET: ${JWT_SECRET:-}
       TRUST_PROXY_HOPS: "1"
       COOKIE_SECURE: "false" # http://localhost. Em produção fica o padrão (true).

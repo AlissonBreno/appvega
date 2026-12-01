@@ -5,7 +5,13 @@
 # citext, unaccent e pg_trgm são "trusted": a primeira migração as cria como dona do banco.
 set -euo pipefail
 
-: "${VEGA_APP_PASSWORD:?defina VEGA_APP_PASSWORD no .env}"
+# O compose já recusa subir sem a variável; isto cobre quem rodar a imagem por fora dele.
+# Este script roda depois do initdb: se falhar, o volume fica inicializado sem o vega_app e os
+# scripts de init não rodam de novo. Daí a mensagem com o remédio.
+if [[ -z "${VEGA_APP_PASSWORD:-}" ]]; then
+  echo "ERRO: VEGA_APP_PASSWORD vazio. Defina no .env e recrie o volume: docker compose down -v" >&2
+  exit 1
+fi
 
 # O `-c` não interpola variáveis do psql (:'pw'); por isso o SQL vem pela entrada padrão.
 psql -v ON_ERROR_STOP=1 -v pw="$VEGA_APP_PASSWORD" --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
