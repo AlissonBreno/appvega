@@ -62,4 +62,15 @@ describe('user:create (CLI)', () => {
     expect(result.stderr).toContain('Já existe');
     expect(await prisma.user.count()).toBe(1);
   });
+
+  it('e-mail inválido sai com código 1 e mensagem em pt-BR', async () => {
+    const result = run(
+      ['--email', 'foo', '--name', 'Cli', '--password-stdin'],
+      'senha-forte-123\n',
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('E-mail inválido');
+    expect(await prisma.user.count()).toBe(0);
+  });
 });

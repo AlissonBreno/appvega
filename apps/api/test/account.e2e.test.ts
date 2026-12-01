@@ -64,6 +64,42 @@ describe('AccountService.createUserWithDefaults', () => {
     expect(await ctx.prisma.goal.count()).toBe(1);
   });
 
+  it.each([
+    ['e-mail sem formato válido', { email: 'foo' }, 'email'],
+    ['e-mail com 300 caracteres', { email: `${'a'.repeat(290)}@vega.test` }, 'email'],
+    ['nome vazio', { name: '  ' }, 'name'],
+    ['senha com 7 caracteres', { password: '1234567' }, 'password'],
+    ['senha com 257 caracteres', { password: 'a'.repeat(257) }, 'password'],
+  ])('rejeita %s com VALIDATION e não cria nada', async (_label, override, field) => {
+    const error = await account
+      .createUserWithDefaults({
+        email: 'ana@vega.test',
+        name: 'Ana',
+        password: PASSWORD,
+        today: TODAY,
+        ...override,
+      })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiException);
+    const body = (error as ApiException).getResponse() as {
+      error: { code: string; fields: Record<string, string> };
+    };
+    expect(body.error.code).toBe('VALIDATION');
+    expect(Object.keys(body.error.fields)).toEqual([field]);
+    expect(await ctx.prisma.user.count()).toBe(0);
+    expect(await ctx.prisma.meal.count()).toBe(0);
+  });
+
+  it('apara e normaliza o e-mail para minúsculas', async () => {
+    const me = await create(' Eu@X.COM ');
+
+    expect(me.email).toBe('eu@x.com');
+    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: me.id } })).email).toBe(
+      'eu@x.com',
+    );
+  });
+
   it('o usuário criado consegue fazer login', async () => {
     await create('ana@vega.test');
 

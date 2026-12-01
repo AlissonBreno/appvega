@@ -1,4 +1,4 @@
-import { todayLocal } from '@vega/domain';
+import { type ApiError, todayLocal } from '@vega/domain';
 import { Command, CommandRunner, InquirerService, Option } from 'nest-commander';
 import { AccountService } from '../account/account.service.js';
 import { ApiException } from '../common/api-exception.js';
@@ -9,6 +9,12 @@ interface UserCreateOptions {
   name?: string;
   passwordStdin?: boolean;
 }
+
+const FIELD_MESSAGES: Record<string, string> = {
+  email: 'E-mail inválido',
+  name: 'Nome inválido (1 a 80 caracteres)',
+  password: 'Senha inválida (8 a 256 caracteres)',
+};
 
 const readStdin = async (): Promise<string> => {
   const chunks: Buffer[] = [];
@@ -66,8 +72,16 @@ export class UserCreateCommand extends CommandRunner {
       });
       console.log(`Usuário criado: ${me.email} (${me.id})`);
     } catch (error) {
-      if (error instanceof ApiException && error.getStatus() === 409) {
-        return fail(`Já existe um usuário com o e-mail ${email}`);
+      if (error instanceof ApiException) {
+        const { error: body } = error.getResponse() as ApiError;
+        if (body.code === 'CONFLICT') return fail(`Já existe um usuário com o e-mail ${email}`);
+        if (body.code === 'VALIDATION') {
+          return fail(
+            Object.keys(body.fields ?? {})
+              .map((field) => FIELD_MESSAGES[field] ?? `Campo inválido: ${field}`)
+              .join('\n'),
+          );
+        }
       }
       throw error;
     }

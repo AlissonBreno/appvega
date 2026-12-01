@@ -1,11 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { type Me, MeSchema } from '@vega/domain';
+import { EmailSchema, type Me, MeSchema, PasswordSchema } from '@vega/domain';
+import { z } from 'zod';
 import { hashPassword } from '../auth/password.js';
 import { ApiException } from '../common/api-exception.js';
 import { UsersRepository } from './users.repository.js';
 
 export const EMAIL_TAKEN_MESSAGE = 'Já existe um usuário com este e-mail';
+
+const CreateUserSchema = z.object({
+  email: EmailSchema,
+  name: z.string().trim().min(1).max(80),
+  password: PasswordSchema,
+});
 
 export interface CreateUserInput {
   email: string;
@@ -18,10 +25,19 @@ export interface CreateUserInput {
 export class AccountService {
   constructor(private readonly users: UsersRepository) {}
 
-  async createUserWithDefaults({ password, ...input }: CreateUserInput): Promise<Me> {
+  async createUserWithDefaults({ today, ...raw }: CreateUserInput): Promise<Me> {
+    const parsed = CreateUserSchema.safeParse(raw);
+    if (!parsed.success) {
+      const fields: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        fields[issue.path.map(String).join('.')] ??= issue.message;
+      }
+      throw new ApiException('VALIDATION', 'Dados inválidos', fields);
+    }
+    const { password, ...input } = parsed.data;
     const passwordHash = await hashPassword(password);
     try {
-      const user = await this.users.createWithDefaults({ ...input, passwordHash });
+      const user = await this.users.createWithDefaults({ ...input, today, passwordHash });
       return MeSchema.parse({
         id: user.id,
         email: user.email,
