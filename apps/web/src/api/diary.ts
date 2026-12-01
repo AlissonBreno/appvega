@@ -1,0 +1,132 @@
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import {
+  scalePer100,
+  sumMacros,
+  type BatchResponse,
+  type CreateBatchBody,
+  type Day,
+  type Entry,
+  type Macros,
+} from '@vega/domain';
+import { queryKeys } from '~/query/keys';
+import { queryClient as appQueryClient, STALE_TIME } from '~/query/query-client';
+import { apiFetch } from './client';
+
+export const dayQuery = (date: string) =>
+  queryOptions({
+    queryKey: queryKeys.day(date),
+    queryFn: ({ signal }) => apiFetch<Day>(`/days/${date}`, { signal }),
+    staleTime: STALE_TIME.day,
+    refetchOnWindowFocus: true,
+  });
+
+export const useDay = (date: string) => useQuery(dayQuery(date));
+
+/** Pré-carrega um dia (ontem e amanhã, a partir da Home). */
+export const prefetchDay = (date: string, client: QueryClient = appQueryClient) =>
+  client.prefetchQuery(dayQuery(date));
+
+/** Troca as refeições do dia e recalcula os totais com a mesma fórmula da API. */
+const withMeals = (day: Day, meals: Day['meals']): Day => ({
+  ...day,
+  meals,
+  totals: sumMacros(meals.flatMap((meal) => meal.entries)),
+});
+
+const mapEntries = (day: Day, fn: (entries: Entry[], mealId: string) => Entry[]): Day =>
+  withMeals(
+    day,
+    day.meals.map((meal) => ({ ...meal, entries: fn(meal.entries, meal.id) })),
+  );
+
+/**
+ * Escrita otimista em `['day', date]`: cancela a leitura em andamento, guarda o dia atual, aplica
+ * `update`; em erro devolve o dia guardado; no fim recarrega o dia do servidor.
+ */
+function useOptimisticDayMutation<TVars, TData>(
+  date: string,
+  mutationFn: (vars: TVars) => Promise<TData>,
+  update: (day: Day, vars: TVars) => Day,
+) {
+  const client = useQueryClient();
+  const key = queryKeys.day(date);
+  return useMutation({
+    mutationFn,
+    onMutate: async (vars: TVars) => {
+      await client.cancelQueries({ queryKey: key });
+      const previous = client.getQueryData<Day>(key);
+      if (previous) client.setQueryData<Day>(key, update(previous, vars));
+      return { previous };
+    },
+    onError: (_error, _vars, result) => {
+      if (result?.previous) client.setQueryData<Day>(key, result.previous);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
+  });
+}
+
+/** Item do lote com o que a prévia otimista precisa mostrar (só `foodId` e `grams` vão à API). */
+export type ConfirmBatchItem = CreateBatchBody['items'][number] & {
+  foodName: string;
+  foodEmoji: string;
+  per100: Macros;
+};
+export type ConfirmBatchInput = Omit<CreateBatchBody, 'items'> & { items: ConfirmBatchItem[] };
+
+export const useConfirmBatch = (date: string) =>
+  useOptimisticDayMutation<ConfirmBatchInput, BatchResponse>(
+    date,
+    ({ id, mealId, items }) =>
+      apiFetch<BatchResponse>(`/days/${date}/batches`, {
+        method: 'POST',
+        json: { id, mealId, items: items.map(({ foodId, grams }) => ({ foodId, grams })) },
+      }),
+    (day, { id, mealId, items }) =>
+      mapEntries(day, (entries, entriesMealId) =>
+        entriesMealId !== mealId
+          ? entries
+          : [
+              ...entries,
+              ...items.map(
+                (item, index): Entry => ({
+                  // id provisório: a recarga do dia traz os ids reais
+                  id: `${id}:${index}`,
+                  mealId,
+                  foodId: item.foodId,
+                  foodName: item.foodName,
+                  foodEmoji: item.foodEmoji,
+                  grams: item.grams,
+                  per100: item.per100,
+                  ...scalePer100(item.per100, item.grams),
+                }),
+              ),
+            ],
+      ),
+  );
+
+export type UpdateEntryInput = { id: string; grams: number };
+
+export const useUpdateEntry = (date: string) =>
+  useOptimisticDayMutation<UpdateEntryInput, Entry>(
+    date,
+    ({ id, grams }) => apiFetch<Entry>(`/entries/${id}`, { method: 'PATCH', json: { grams } }),
+    (day, { id, grams }) =>
+      mapEntries(day, (entries) =>
+        entries.map((entry) =>
+          entry.id === id ? { ...entry, grams, ...scalePer100(entry.per100, grams) } : entry,
+        ),
+      ),
+  );
+
+export const useDeleteEntry = (date: string) =>
+  useOptimisticDayMutation<string, void>(
+    date,
+    (id) => apiFetch<void>(`/entries/${id}`, { method: 'DELETE' }),
+    (day, id) => mapEntries(day, (entries) => entries.filter((entry) => entry.id !== id)),
+  );

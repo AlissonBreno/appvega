@@ -1,6 +1,12 @@
 import { Outlet } from 'react-router';
+import { OfflineBanner } from '~/components/shared/offline-banner';
 
-/** Raiz do roteador. Os providers de autenticação e de dados entram nas tasks 17 e 18. */
+/** Raiz do roteador: a faixa de offline vale para todas as telas. O provider de sessão entra na Task 18. */
 export function RootLayout() {
-  return <Outlet />;
+  return (
+    <>
+      <OfflineBanner />
+      <Outlet />
+    </>
+  );
 }

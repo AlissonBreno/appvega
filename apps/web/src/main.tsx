@@ -1,10 +1,13 @@
 import { CSPProvider } from '@base-ui/react/csp-provider';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from '~/components/ui/shadcn/toast';
 import { ThemeProvider } from '~/theme/theme-provider';
 import { RouterProvider } from 'react-router';
 import { handlePreloadError } from './lib/preload-reload';
+import { persistOptions } from './query/persist';
+import { queryClient } from './query/query-client';
 import { createAppRouter } from './router';
 import './styles/globals.css';
 
@@ -21,7 +24,10 @@ createRoot(root).render(
     <CSPProvider disableStyleElements>
       <ThemeProvider>
         <Toaster>
-          <RouterProvider router={router} />
+          {/* Cache do TanStack Query persistido no IndexedDB: dias já vistos abrem sem rede. */}
+          <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+            <RouterProvider router={router} />
+          </PersistQueryClientProvider>
         </Toaster>
       </ThemeProvider>
     </CSPProvider>

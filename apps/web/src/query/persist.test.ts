@@ -1,0 +1,78 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { clear, get } from 'idb-keyval';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useDay } from '~/api/diary';
+import { DATE, day } from '~/test/fixtures';
+import { persistWrapper } from '~/test/query';
+import { server } from '~/test/server';
+import { clearLocalData, LAST_USER_KEY } from './clear-local-data';
+import { cacheStore, createIdbPersister, PERSIST_KEY } from './persist';
+import { createQueryClient } from './query-client';
+import type { QueryClient } from '@tanstack/react-query';
+
+const clients: QueryClient[] = [];
+function newClient() {
+  const client = createQueryClient();
+  clients.push(client);
+  return client;
+}
+
+const stored = () => get(PERSIST_KEY, cacheStore);
+
+beforeEach(() => clear(cacheStore));
+afterEach(() => {
+  for (const client of clients.splice(0)) client.clear();
+});
+
+describe('cache persistido no IndexedDB', () => {
+  it('depois de um useDay bem-sucedido, um client novo restaura o dia sem rede', async () => {
+    server.use(http.get('*/api/v1/days/:date', () => HttpResponse.json(day)));
+    const persister = createIdbPersister({ throttleTime: 0 });
+
+    const first = renderHook(() => useDay(DATE), {
+      wrapper: persistWrapper(newClient(), persister),
+    });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    await waitFor(async () => expect(await stored()).toBeTruthy());
+    first.unmount();
+
+    let requests = 0;
+    server.use(
+      http.get('*/api/v1/days/:date', () => {
+        requests++;
+        return HttpResponse.error();
+      }),
+    );
+    const second = renderHook(() => useDay(DATE), {
+      wrapper: persistWrapper(newClient(), persister),
+    });
+    await waitFor(() => expect(second.result.current.data).toEqual(day));
+    expect(requests).toBe(0);
+  });
+
+  it('clearLocalData deixa o IndexedDB sem a chave do persister, mesmo após o throttle', async () => {
+    server.use(http.get('*/api/v1/days/:date', () => HttpResponse.json(day)));
+    const persister = createIdbPersister();
+    const client = newClient();
+    const hook = renderHook(() => useDay(DATE), { wrapper: persistWrapper(client, persister) });
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    await waitFor(async () => expect(await stored()).toBeTruthy(), { timeout: 3000 });
+
+    localStorage.setItem('vega:batch:2026-11-30:refeicao', '{"items":[]}');
+    localStorage.setItem(LAST_USER_KEY, 'usuario-1');
+    localStorage.setItem('vega:theme', 'dark');
+
+    await clearLocalData(client, persister);
+
+    expect(await stored()).toBeUndefined();
+    expect(client.getQueryData(['day', DATE])).toBeUndefined();
+    expect(localStorage.getItem('vega:batch:2026-11-30:refeicao')).toBeNull();
+    expect(localStorage.getItem(LAST_USER_KEY)).toBeNull();
+    expect(localStorage.getItem('vega:theme')).toBe('dark');
+
+    // Uma gravação agendada pelo throttle (1 s) não pode reescrever o cache apagado.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(await stored()).toBeUndefined();
+  });
+});

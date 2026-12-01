@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { cleanup } from '@testing-library/react';
-import { afterEach, beforeEach } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import { server } from './server';
 
 /** Largura simulada da janela; `matchMedia` avalia `min-width`/`max-width` contra ela. */
 let viewportWidth = 390;
@@ -88,4 +89,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
 });
+
+// Requisição sem handler falha o teste: nenhum teste depende de rede real.
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+afterAll(() => server.close());
