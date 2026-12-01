@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ChangePasswordBody,
   Goals,
@@ -11,12 +11,14 @@ import { queryKeys, queryPrefixes } from '~/query/keys';
 import { STALE_TIME } from '~/query/query-client';
 import { apiFetch } from './client';
 
-export const useMe = () =>
-  useQuery({
-    queryKey: queryKeys.me(),
-    queryFn: ({ signal }) => apiFetch<Me>('/me', { signal }),
-    staleTime: STALE_TIME.profile,
-  });
+/** Query do usuário logado (também usada pelo `AuthProvider` na abertura). */
+export const meQuery = queryOptions({
+  queryKey: queryKeys.me(),
+  queryFn: ({ signal }) => apiFetch<Me>('/me', { signal }),
+  staleTime: STALE_TIME.profile,
+});
+
+export const useMe = () => useQuery(meQuery);
 
 /** Metas em vigor na data. */
 export const useGoals = (date: string) =>

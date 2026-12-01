@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
+import { RequireAuth } from '~/auth/require-auth';
 import { RootLayout } from '~/components/layout/root-layout';
 import { ShellLayout } from '~/components/layout/shell-layout';
 
@@ -9,32 +10,38 @@ export const routes: RouteObject[] = [
     children: [
       { path: 'login', lazy: () => import('./pages/login/login-page') },
       {
-        Component: ShellLayout,
+        // Telas autenticadas: sem sessão, o RequireAuth leva ao login.
+        Component: RequireAuth,
         children: [
           {
-            path: '/',
-            lazy: () => import('./pages/home/home-page'),
-            // Filha do Início: no desktop o fluxo abre como diálogo sobre a Home.
+            Component: ShellLayout,
             children: [
               {
-                path: 'refeicao/:mealId',
-                lazy: () => import('./pages/meal-flow/meal-flow-layout'),
+                path: '/',
+                lazy: () => import('./pages/home/home-page'),
+                // Filha do Início: no desktop o fluxo abre como diálogo sobre a Home.
                 children: [
-                  { path: 'buscar', lazy: () => import('./pages/meal-flow/search-page') },
-                  { path: 'alimento/:foodId', lazy: () => import('./pages/meal-flow/portion-page') },
-                  { path: 'lote', lazy: () => import('./pages/meal-flow/batch-page') },
-                  { path: 'novo-alimento', lazy: () => import('./pages/foods/food-form-page') },
+                  {
+                    path: 'refeicao/:mealId',
+                    lazy: () => import('./pages/meal-flow/meal-flow-layout'),
+                    children: [
+                      { path: 'buscar', lazy: () => import('./pages/meal-flow/search-page') },
+                      { path: 'alimento/:foodId', lazy: () => import('./pages/meal-flow/portion-page') },
+                      { path: 'lote', lazy: () => import('./pages/meal-flow/batch-page') },
+                      { path: 'novo-alimento', lazy: () => import('./pages/foods/food-form-page') },
+                    ],
+                  },
                 ],
               },
+              { path: 'perfil', lazy: () => import('./pages/profile/profile-page') },
+              { path: 'perfil/refeicoes', lazy: () => import('./pages/profile/meals/my-meals-page') },
             ],
           },
-          { path: 'perfil', lazy: () => import('./pages/profile/profile-page') },
-          { path: 'perfil/refeicoes', lazy: () => import('./pages/profile/meals/my-meals-page') },
+          { path: 'registro/:entryId', lazy: () => import('./pages/entry/edit-entry-page') },
+          { path: 'alimentos/novo', lazy: () => import('./pages/foods/food-form-page') },
+          { path: 'alimentos/:id', lazy: () => import('./pages/foods/food-form-page') },
         ],
       },
-      { path: 'registro/:entryId', lazy: () => import('./pages/entry/edit-entry-page') },
-      { path: 'alimentos/novo', lazy: () => import('./pages/foods/food-form-page') },
-      { path: 'alimentos/:id', lazy: () => import('./pages/foods/food-form-page') },
     ],
   },
 ];

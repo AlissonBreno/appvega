@@ -1,10 +1,11 @@
-import type { Day, FoodListItem } from '@vega/domain';
+import type { Day, FoodListItem, Me } from '@vega/domain';
 
 export const DATE = '2026-11-30';
 export const MEAL_ID = '0193f0a0-0000-7000-8000-000000000001';
 export const FOOD_ID = '0193f0a0-0000-7000-8000-000000000101';
 export const ENTRY_A = '0193f0a0-0000-7000-8000-000000000201';
 export const ENTRY_B = '0193f0a0-0000-7000-8000-000000000202';
+export const USER_ID = '0193f0a0-0000-7000-8000-000000000301';
 
 const per100 = { kcal: 128, carbG: 28.1, proteinG: 2.5, fatG: 0.2 };
 
@@ -65,4 +66,16 @@ export const arroz: FoodListItem = {
   kcal: 128,
   isFavorite: false,
   isOwn: false,
+};
+
+export const me: Me = {
+  id: USER_ID,
+  email: 'ana@exemplo.com',
+  name: 'Ana',
+  sex: null,
+  birthDate: null,
+  heightCm: null,
+  activityLevel: null,
+  theme: 'system',
+  latestWeight: null,
 };

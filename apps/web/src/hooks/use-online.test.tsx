@@ -1,8 +1,9 @@
-import { act, render, screen } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { OfflineBanner } from '~/components/shared/offline-banner';
 import { RootLayout } from '~/components/layout/root-layout';
+import { queryKeys } from '~/query/keys';
+import { renderWithSession } from '~/test/render-with-session';
 
 const TEXT = 'Você está offline. Dá para consultar, mas não alterar.';
 
@@ -29,12 +30,17 @@ describe('useOnline e OfflineBanner', () => {
     expect(screen.queryByText(TEXT)).toBeNull();
   });
 
-  it('o RootLayout mostra a faixa offline', () => {
-    const router = createMemoryRouter([
-      { Component: RootLayout, children: [{ path: '/', element: <p>Início</p> }] },
-    ]);
-    render(<RouterProvider router={router} />);
-    goOffline();
+  it('o RootLayout mostra a faixa offline', async () => {
+    const { client } = renderWithSession('/', {
+      routes: [{ Component: RootLayout, children: [{ path: '/', element: <p>Início</p> }] }],
+    });
+    const onLine = goOffline();
     expect(screen.getByText(TEXT)).toBeTruthy();
+    // Espera a abertura da sessão terminar antes de desmontar.
+    await waitFor(() => expect(client.getQueryData(queryKeys.me())).toBeTruthy());
+    onLine.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
   });
 });

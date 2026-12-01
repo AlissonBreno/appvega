@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { routes } from '~/router';
+import { renderWithSession } from '~/test/render-with-session';
 import { setViewportWidth } from '~/test/setup';
 import { AppShell } from './app-shell';
 
@@ -54,33 +54,34 @@ describe('indicação do item ativo sem depender só de cor', () => {
 
 describe('roteador', () => {
   it('em /refeicao/:id/buscar o Início continua atrás do fluxo', async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/refeicao/almoco/buscar'] });
-    render(<RouterProvider router={router} />);
+    renderWithSession('/refeicao/almoco/buscar');
     expect(await screen.findByRole('heading', { level: 1, name: 'Buscar alimento' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeTruthy();
   });
 
   it('em / só o Início', async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/'] });
-    render(<RouterProvider router={router} />);
+    renderWithSession('/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Buscar alimento' })).toBeNull();
   });
 
   it('em /perfil carrega a rota sob demanda', async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/perfil'] });
-    render(<RouterProvider router={router} />);
+    renderWithSession('/perfil');
     expect(await screen.findByRole('heading', { level: 1, name: 'Perfil' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Barra de abas' })).toBeTruthy();
   });
 
+  it('sem sessão, /perfil redireciona para o login', async () => {
+    const { router } = renderWithSession('/perfil', { me: null });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Entrar' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
   it('carrega o login e as rotas filhas do fluxo de refeição', async () => {
-    const login = createMemoryRouter(routes, { initialEntries: ['/login'] });
-    const { unmount } = render(<RouterProvider router={login} />);
+    const { unmount } = renderWithSession('/login', { me: null });
     expect(await screen.findByRole('heading', { level: 1, name: 'Entrar' })).toBeTruthy();
     unmount();
-    const flow = createMemoryRouter(routes, { initialEntries: ['/refeicao/almoco/buscar'] });
-    render(<RouterProvider router={flow} />);
+    renderWithSession('/refeicao/almoco/buscar');
     expect(await screen.findByRole('heading', { level: 1, name: 'Buscar alimento' })).toBeTruthy();
   });
 });
