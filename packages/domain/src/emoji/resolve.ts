@@ -2,7 +2,8 @@ import { TACO_CATEGORY_EMOJI } from './categories.js';
 import { normalizeText } from './normalize.js';
 import { EMOJI_RULES } from './rules.js';
 
-const DEFAULT_EMOJI = '🍽️';
+/** Emoji de quando nada combina com o nome (também o padrão do cadastro de alimento). */
+export const DEFAULT_EMOJI = '🍽️';
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
