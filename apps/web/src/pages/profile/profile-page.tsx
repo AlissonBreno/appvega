@@ -1,5 +1,5 @@
 import { todayLocal } from '@vega/domain';
-import { ChevronRight, UserCog } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useGoals, useMe, useSaveGoals } from '~/api/me';
@@ -70,7 +70,7 @@ export function Component() {
   return (
     <>
       <ScreenHeader
-        icon={UserCog}
+        icon="user-cog"
         title="Perfil & metas"
         subtitle="Configure suas metas nutricionais"
       />

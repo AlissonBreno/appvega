@@ -1,6 +1,5 @@
 import { usePrefetchQuery } from '@tanstack/react-query';
 import { addDays, todayLocal } from '@vega/domain';
-import { HeartPulse } from 'lucide-react';
 import { useOutlet, useSearchParams } from 'react-router';
 import { dayQuery, useDay, useDeleteEntry } from '~/api/diary';
 import { ScreenHeader } from '~/components/shared/screen-header';
@@ -35,7 +34,7 @@ export function Component() {
   return (
     <>
       <div inert={covered}>
-        <ScreenHeader icon={HeartPulse} title="VEGA" subtitle={longDate(date)} />
+        <ScreenHeader icon="heart-rate" title="VEGA" subtitle={longDate(date)} />
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
           <WeekSelector date={date} today={today} />
           {data ? (
