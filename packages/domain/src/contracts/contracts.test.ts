@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import type { Macros } from '../portion.js';
+import {
+  ChangePasswordBodySchema,
+  CreateBatchBodySchema,
+  CreateMealBodySchema,
+  FoodSearchQuerySchema,
+  GoalsQuerySchema,
+  PostGoalsBodySchema,
+  type MacrosSchema,
+} from './index.js';
+import type { z } from 'zod';
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+  ? true
+  : false;
+const macrosMatch: Equal<z.infer<typeof MacrosSchema>, Macros> = true;
+
+const id = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b';
+
+describe('contratos da API', () => {
+  it('MacrosSchema espelha o tipo Macros', () => {
+    expect(macrosMatch).toBe(true);
+  });
+
+  it('CreateBatchBody valida itens e gramas', () => {
+    const base = { id, mealId: id };
+    expect(CreateBatchBodySchema.safeParse({ ...base, items: [] }).success).toBe(false);
+    expect(
+      CreateBatchBodySchema.safeParse({ ...base, items: [{ foodId: id, grams: 0 }] }).success,
+    ).toBe(false);
+    expect(
+      CreateBatchBodySchema.safeParse({ ...base, items: [{ foodId: id, grams: 5001 }] }).success,
+    ).toBe(false);
+    expect(
+      CreateBatchBodySchema.safeParse({ ...base, items: [{ foodId: id, grams: 1 }] }).success,
+    ).toBe(true);
+  });
+
+  it('ChangePasswordBody rejeita senha nova de 7 caracteres', () => {
+    expect(
+      ChangePasswordBodySchema.safeParse({ currentPassword: 'x', newPassword: '1234567' }).success,
+    ).toBe(false);
+    expect(
+      ChangePasswordBodySchema.safeParse({ currentPassword: 'x', newPassword: '12345678' }).success,
+    ).toBe(true);
+  });
+
+  it('CreateMealBody apara o nome e rejeita vazio', () => {
+    expect(CreateMealBodySchema.parse({ name: '  Ceia  ', emoji: '🌙' }).name).toBe('Ceia');
+    expect(CreateMealBodySchema.safeParse({ name: '', emoji: '🌙' }).success).toBe(false);
+  });
+
+  it('FoodSearchQuery lê a query string', () => {
+    expect(FoodSearchQuerySchema.parse({ favorites: 'false' }).favorites).toBe(false);
+    expect(FoodSearchQuerySchema.parse({ favorites: 'true' }).favorites).toBe(true);
+    expect(FoodSearchQuerySchema.parse({}).limit).toBe(30);
+    expect(FoodSearchQuerySchema.parse({ limit: '10' }).limit).toBe(10);
+    expect(FoodSearchQuerySchema.safeParse({ limit: '51' }).success).toBe(false);
+  });
+
+  it('GoalsQuery exige date', () => {
+    expect(GoalsQuerySchema.safeParse({}).success).toBe(false);
+    expect(GoalsQuerySchema.safeParse({ date: '2026-11-30' }).success).toBe(true);
+  });
+
+  it('PostGoalsBody exige effectiveFrom', () => {
+    const b = { kcal: 2000, carbG: 250, proteinG: 120, fatG: 60 };
+    expect(PostGoalsBodySchema.safeParse(b).success).toBe(false);
+    expect(PostGoalsBodySchema.safeParse({ ...b, effectiveFrom: '2026-11-30' }).success).toBe(true);
+  });
+});

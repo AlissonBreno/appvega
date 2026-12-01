@@ -11,3 +11,4 @@ export * from './emoji/allowed.js';
 export * from './emoji/categories.js';
 export * from './emoji/rules.js';
 export * from './emoji/resolve.js';
+export * from './contracts/index.js';
