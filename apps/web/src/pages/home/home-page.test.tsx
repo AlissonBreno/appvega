@@ -69,7 +69,8 @@ describe('Home', () => {
     expect(screen.getByText('Carboidratos').parentElement?.textContent).toContain('120 g');
     const h1 = screen.getAllByRole('heading', { level: 1 });
     expect(h1).toHaveLength(1);
-    expect(h1[0]?.textContent).toBe('Segunda-feira, 30 de novembro');
+    expect(h1[0]?.textContent).toBe('VEGA');
+    expect(screen.getByText('Segunda-feira, 30 de novembro')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: /Almoço/ })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: /Ceia antiga/ })).toBeTruthy();
     expect(screen.getByText('Leite')).toBeTruthy();

@@ -1,35 +1,48 @@
-import { NavLink } from 'react-router';
-import { cn } from '~/lib/utils';
-import { NAV_ITEMS } from './nav-items';
+import { NavLink, useLocation } from 'react-router';
+import { isNavActive, NAV_ITEMS } from './nav-items';
 
-/** Barra de abas flutuante do mobile. */
+const ITEM = 72;
+
+/** Índice da aba ativa. Rotas fora das abas (o fluxo da refeição) ficam em Início. */
+const activeIndexFor = (pathname: string) => {
+  const index = NAV_ITEMS.findIndex((item) => isNavActive(pathname, item));
+  return index < 0 ? 0 : index;
+};
+
+/** Pílula flutuante do celular: só ícones, com o disco ativo deslizando. */
 export function FloatingTabBar() {
+  const { pathname } = useLocation();
+  const activeItem = NAV_ITEMS[activeIndexFor(pathname)] ?? NAV_ITEMS[0];
+  if (!activeItem) return null;
+  const ActiveIcon = activeItem.icon;
+
   return (
     <nav
       aria-label="Barra de abas"
-      className="border-border bg-surface fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md justify-around rounded-full border p-1 shadow-lg"
+      className="pointer-events-none fixed inset-x-0 z-40 flex justify-center bottom-[max(1rem,env(safe-area-inset-bottom))]"
     >
-      {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) =>
-            cn(
-              'focus-visible:ring-ring flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center rounded-full px-4 text-xs relative font-medium outline-none focus-visible:ring-2',
-              isActive ? 'bg-surface-nested text-primary-text font-semibold' : 'text-text-muted',
-            )
-          }
+      <div className="pointer-events-auto relative flex h-[72px] items-center">
+        <div aria-hidden="true" className="bg-surface border-border absolute inset-x-0 top-1 h-16 rounded-full border" />
+        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            aria-label={label}
+            className="focus-visible:ring-ring text-text-muted relative z-[1] grid size-[72px] place-items-center rounded-full outline-none focus-visible:ring-2"
+          >
+            <Icon aria-hidden="true" className="size-[22px]" />
+          </NavLink>
+        ))}
+        <div
+          data-active-indicator
+          aria-hidden="true"
+          className="bg-text text-surface pointer-events-none absolute top-0 left-0 z-[2] grid size-[72px] place-items-center rounded-full transition-transform duration-200"
+          style={{ transform: `translateX(${NAV_ITEMS.indexOf(activeItem) * ITEM}px)` }}
         >
-          {({ isActive }) => (
-            <>
-              {isActive ? <span data-active-indicator aria-hidden="true" className="bg-primary-text absolute bottom-1 h-0.5 w-6 rounded-full" /> : null}
-              <Icon aria-hidden="true" className="size-5" />
-              {label}
-            </>
-          )}
-        </NavLink>
-      ))}
+          <ActiveIcon className="size-[22px]" />
+        </div>
+      </div>
     </nav>
   );
 }

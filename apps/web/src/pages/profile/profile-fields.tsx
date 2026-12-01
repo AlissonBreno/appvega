@@ -6,7 +6,7 @@ import { Input } from '~/components/ui/shadcn/input';
 import { Label } from '~/components/ui/shadcn/label';
 import { cn } from '~/lib/utils';
 
-/** Seção do Perfil: um cartão com título h2 (a página já tem o h1 "Perfil"). */
+/** Seção do Perfil: um cartão com título h2 (a página já tem o h1 "Perfil & metas"). */
 export function ProfileSection({
   title,
   children,

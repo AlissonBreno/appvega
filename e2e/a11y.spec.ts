@@ -78,7 +78,7 @@ for (const theme of THEMES) {
       await expect(page.getByText('O lote está vazio.')).toBeVisible();
 
       await page.goto('/perfil');
-      await expect(page.getByRole('heading', { name: 'Perfil', level: 1 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Perfil & metas', level: 1 })).toBeVisible();
       await expect(page.getByRole('radio', { name: theme === 'light' ? 'Claro' : 'Escuro' })).toBeChecked();
       await expectTheme(page, theme);
       await expectAccessible(page, `Perfil (${theme})`);

@@ -206,7 +206,7 @@ describe('Fluxo da refeição: apresentação', () => {
     expect(within(dialog).getByLabelText('Buscar alimento')).toBeTruthy();
     const h1 = document.querySelectorAll('h1');
     expect(h1).toHaveLength(1);
-    expect(h1[0]?.textContent).toBe('Segunda-feira, 30 de novembro');
+    expect(h1[0]?.textContent).toBe('VEGA');
     expect(dialog.contains(h1[0]!)).toBe(false);
   });
 

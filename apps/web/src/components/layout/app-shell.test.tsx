@@ -34,6 +34,15 @@ describe('AppShell', () => {
     expect(screen.queryByRole('navigation', { name: 'Barra de abas' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Início' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Perfil' })).toBeTruthy();
+    expect(screen.getByText('Olá,')).toBeTruthy();
+    expect(screen.getByText('Monitoramento nutricional')).toBeTruthy();
+    expect(screen.getByText(`v${__APP_VERSION__}`)).toBeTruthy();
+  });
+
+  it('em 1280 px a sidebar mostra o nome da sessão', async () => {
+    setViewportWidth(1280);
+    renderWithSession('/');
+    expect(await screen.findByText('Ana')).toBeTruthy();
   });
 
   it('marca o link ativo com aria-current', () => {
@@ -44,14 +53,15 @@ describe('AppShell', () => {
 });
 
 describe('indicação do item ativo sem depender só de cor', () => {
-  it.each([375, 1280])('em %i px o link ativo tem negrito e barra indicadora', (width) => {
+  it.each([375, 1280])('em %i px a navegação marca o item ativo com um indicador', (width) => {
     setViewportWidth(width);
     renderShell('/perfil');
-    const active = screen.getByRole('link', { name: 'Perfil' });
-    expect(active.className).toContain('font-semibold');
-    expect(active.querySelector('[data-active-indicator]')).not.toBeNull();
-    const idle = screen.getByRole('link', { name: 'Início' });
-    expect(idle.querySelector('[data-active-indicator]')).toBeNull();
+    const nav = screen.getByRole('navigation', {
+      name: width >= 1024 ? 'Menu lateral' : 'Barra de abas',
+    });
+    expect(nav.querySelector('[data-active-indicator]')).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Perfil' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Início' }).getAttribute('aria-current')).toBeNull();
   });
 });
 
@@ -82,7 +92,8 @@ describe('roteador', () => {
 
   it('em /perfil carrega a rota sob demanda', async () => {
     renderWithSession('/perfil');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Perfil' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Perfil & metas' })).toBeTruthy();
+    expect(screen.getByText('Configure suas metas nutricionais')).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Barra de abas' })).toBeTruthy();
   });
 

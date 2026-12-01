@@ -1,9 +1,10 @@
 import { todayLocal } from '@vega/domain';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, UserCog } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useGoals, useMe, useSaveGoals } from '~/api/me';
 import { useAuth } from '~/auth/use-auth';
+import { ScreenHeader } from '~/components/shared/screen-header';
 import { Button } from '~/components/ui/shadcn/button';
 import { AboutCard } from './about-card';
 import { ChangePasswordForm } from './change-password-form';
@@ -67,8 +68,13 @@ export function Component() {
   const { data: goals } = useGoals(today);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      <h1 className="text-2xl font-bold">Perfil</h1>
+    <>
+      <ScreenHeader
+        icon={UserCog}
+        title="Perfil & metas"
+        subtitle="Configure suas metas nutricionais"
+      />
+      <div className="mx-auto flex max-w-2xl flex-col gap-4">
       {me ? (
         <>
           <ProfileSection title="Resumo">
@@ -115,5 +121,6 @@ export function Component() {
         <AboutCard />
       </ProfileSection>
     </div>
+    </>
   );
 }
