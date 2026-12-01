@@ -1,16 +1,22 @@
+import { onlineManager, useIsRestoring } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { Day } from '@vega/domain';
+import { clear, get } from 'idb-keyval';
 import { http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryKeys } from '~/query/keys';
+import { cacheStore, createIdbPersister, PERSIST_KEY } from '~/query/persist';
 import { createQueryClient } from '~/query/query-client';
 import { DATE, day, ENTRY_A, ENTRY_B } from '~/test/fixtures';
-import { deferred, queryWrapper } from '~/test/query';
+import { deferred, persistWrapper, queryWrapper } from '~/test/query';
 import { server } from '~/test/server';
-import { useDeleteEntry, useUpdateEntry } from './diary';
+import { useDay, useDeleteEntry, useUpdateEntry } from './diary';
 
 const client = createQueryClient();
-afterEach(() => client.clear());
+afterEach(() => {
+  client.clear();
+  onlineManager.setOnline(true);
+});
 
 const cachedDay = () => client.getQueryData<Day>(queryKeys.day(DATE));
 const entryIds = (d: Day | undefined) => d?.meals.flatMap((m) => m.entries.map((e) => e.id));
@@ -59,5 +65,79 @@ describe('escritas otimistas no dia', () => {
     expect(cachedDay()?.totals).toEqual({ kcal: 384, carbG: 84.3, proteinG: 7.5, fatG: 0.6 });
     gate.resolve();
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  });
+
+  it('offline, useDeleteEntry falha na hora, devolve o item e não guarda a escrita para depois', async () => {
+    await clear(cacheStore);
+    client.setQueryData(queryKeys.day(DATE), day);
+    server.use(http.delete('*/api/v1/entries/:id', () => HttpResponse.error()));
+
+    const { result } = renderHook(
+      () => ({ restoring: useIsRestoring(), del: useDeleteEntry(DATE) }),
+      { wrapper: persistWrapper(client, createIdbPersister({ throttleTime: 0 })) },
+    );
+    // A persistência só acompanha o cache depois da restauração.
+    await waitFor(() => expect(result.current.restoring).toBe(false));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+      onlineManager.setOnline(false);
+    });
+    act(() => result.current.del.mutate(ENTRY_A));
+
+    await waitFor(() => expect(result.current.del.isError).toBe(true));
+    expect(result.current.del.isPaused).toBe(false);
+    expect(result.current.del.error).toMatchObject({ name: 'NetworkError' });
+    expect(cachedDay()).toEqual(day);
+
+    // Nenhuma escrita vai para o IndexedDB (nada de fila offline retomada depois).
+    await waitFor(async () => {
+      const stored = await get<string>(PERSIST_KEY, cacheStore);
+      expect(stored).toBeTruthy();
+      expect(JSON.parse(stored ?? '{}').clientState.mutations).toEqual([]);
+    });
+  });
+
+  it('dois deletes sobrepostos: o fim do primeiro não traz de volta o item do segundo', async () => {
+    let serverDay: Day = day;
+    const without = (d: Day, id: string): Day => ({
+      ...d,
+      meals: d.meals.map((m) => ({ ...m, entries: m.entries.filter((e) => e.id !== id) })),
+    });
+    const gates: Record<string, ReturnType<typeof deferred>> = {
+      [ENTRY_A]: deferred(),
+      [ENTRY_B]: deferred(),
+    };
+    server.use(
+      http.get('*/api/v1/days/:date', () => HttpResponse.json(serverDay)),
+      http.delete('*/api/v1/entries/:id', async ({ params }) => {
+        const id = String(params.id);
+        await gates[id]?.promise;
+        serverDay = without(serverDay, id);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const { result } = renderHook(
+      () => ({ day: useDay(DATE), first: useDeleteEntry(DATE), second: useDeleteEntry(DATE) }),
+      { wrapper: queryWrapper(client) },
+    );
+    await waitFor(() => expect(result.current.day.isSuccess).toBe(true));
+
+    act(() => result.current.first.mutate(ENTRY_A));
+    act(() => result.current.second.mutate(ENTRY_B));
+    await waitFor(() => expect(entryIds(cachedDay())).toEqual([]));
+
+    gates[ENTRY_A]?.resolve();
+    await waitFor(() => expect(result.current.first.isSuccess).toBe(true));
+    // Uma recarga agora traria ENTRY_B de volta (o servidor ainda não o apagou).
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(entryIds(cachedDay())).toEqual([]);
+    expect(result.current.second.isPending).toBe(true);
+
+    gates[ENTRY_B]?.resolve();
+    await waitFor(() => expect(result.current.second.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.day.isFetching).toBe(false));
+    expect(entryIds(cachedDay())).toEqual([]);
   });
 });

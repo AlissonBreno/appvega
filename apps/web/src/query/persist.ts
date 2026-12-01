@@ -44,4 +44,6 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,
   maxAge: CACHE_MAX_AGE,
   buster: CACHE_SCHEMA_VERSION,
+  // Só leituras vão para o IndexedDB: uma escrita nunca é retomada depois de recarregar o app.
+  dehydrateOptions: { shouldDehydrateMutation: () => false },
 };

@@ -31,7 +31,9 @@ export function createQueryClient(): QueryClient {
         gcTime: CACHE_MAX_AGE,
         retry: retryRead,
       },
-      mutations: { retry: 0 },
+      // Escritas nunca tentam de novo nem esperam a rede voltar: offline, falham na hora com
+      // NetworkError (e o otimista volta atrás) em vez de pausar e virar uma fila offline.
+      mutations: { retry: 0, networkMode: 'always' },
     },
   });
 }

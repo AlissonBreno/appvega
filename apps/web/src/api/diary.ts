@@ -48,6 +48,8 @@ const mapEntries = (day: Day, fn: (entries: Entry[], mealId: string) => Entry[])
 /**
  * Escrita otimista em `['day', date]`: cancela a leitura em andamento, guarda o dia atual, aplica
  * `update`; em erro devolve o dia guardado; no fim recarrega o dia do servidor.
+ * Escritas sobrepostas no mesmo dia compartilham a `mutationKey`: só a última a terminar recarrega,
+ * senão a recarga traria de volta o que outra escrita ainda pendente já tirou da tela.
  */
 function useOptimisticDayMutation<TVars, TData>(
   date: string,
@@ -57,6 +59,7 @@ function useOptimisticDayMutation<TVars, TData>(
   const client = useQueryClient();
   const key = queryKeys.day(date);
   return useMutation({
+    mutationKey: key,
     mutationFn,
     onMutate: async (vars: TVars) => {
       await client.cancelQueries({ queryKey: key });
@@ -67,7 +70,11 @@ function useOptimisticDayMutation<TVars, TData>(
     onError: (_error, _vars, result) => {
       if (result?.previous) client.setQueryData<Day>(key, result.previous);
     },
-    onSettled: () => client.invalidateQueries({ queryKey: key }),
+    // Durante o onSettled a própria escrita ainda conta como pendente: 1 = só ela.
+    onSettled: () =>
+      client.isMutating({ mutationKey: key }) === 1
+        ? client.invalidateQueries({ queryKey: key })
+        : undefined,
   });
 }
 
@@ -95,7 +102,9 @@ export const useConfirmBatch = (date: string) =>
               ...entries,
               ...items.map(
                 (item, index): Entry => ({
-                  // id provisório: a recarga do dia traz os ids reais
+                  // id PROVISÓRIO (`<batchId>:<i>`, não é uuid): vale só até a recarga do dia
+                  // trazer os ids reais. As telas (Task 21) não podem editar nem apagar um registro
+                  // com esse id — PATCH/DELETE /entries/:id o rejeitariam.
                   id: `${id}:${index}`,
                   mealId,
                   foodId: item.foodId,
