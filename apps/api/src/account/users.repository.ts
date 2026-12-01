@@ -10,6 +10,16 @@ export interface NewUser {
   today: string;
 }
 
+export interface UserProfileUpdate {
+  name?: string;
+  sex?: string | null;
+  /** YYYY-MM-DD */
+  birthDate?: string | null;
+  heightCm?: number | null;
+  activityLevel?: string | null;
+  theme?: string;
+}
+
 @Injectable()
 export class UsersRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -36,6 +46,22 @@ export class UsersRepository {
             source: 'manual',
           },
         },
+      },
+    });
+  }
+
+  findById(id: string) {
+    return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  update(id: string, data: UserProfileUpdate) {
+    return this.prisma.user.update({
+      where: { id },
+      data: {
+        ...data,
+        ...(data.birthDate !== undefined
+          ? { birthDate: data.birthDate === null ? null : new Date(`${data.birthDate}T00:00:00.000Z`) }
+          : {}),
       },
     });
   }
