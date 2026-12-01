@@ -1,3 +1,5 @@
+// Primeiro import: desliga o JIT do zod antes de qualquer schema existir (CSP sem unsafe-eval).
+import './lib/zod-jitless';
 import { CSPProvider } from '@base-ui/react/csp-provider';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { StrictMode } from 'react';
