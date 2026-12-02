@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 /* Figtree só com o subconjunto latino, servida pelo próprio app (CSP font-src 'self'). */
+@import '@fontsource/figtree/latin-300.css';
 @import '@fontsource/figtree/latin-400.css';
 @import '@fontsource/figtree/latin-500.css';
 @import '@fontsource/figtree/latin-600.css';

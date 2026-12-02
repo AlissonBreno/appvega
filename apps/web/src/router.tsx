@@ -38,8 +38,16 @@ export const routes: RouteObject[] = [
                   { path: 'registro/:entryId', lazy: () => import('./pages/entry/edit-entry-page') },
                 ],
               },
-              { path: 'perfil', lazy: () => import('./pages/profile/profile-page') },
-              { path: 'perfil/refeicoes', lazy: () => import('./pages/profile/meals/my-meals-page') },
+              {
+                path: 'perfil',
+                lazy: () => import('./pages/profile/profile-page'),
+                // Filhas do Perfil: no desktop abrem como diálogo; no celular, em tela cheia.
+                children: [
+                  { path: 'refeicoes', lazy: () => import('./pages/profile/meals/my-meals-page') },
+                  { path: 'dados', lazy: () => import('./pages/profile/personal-data-page') },
+                  { path: 'senha', lazy: () => import('./pages/profile/password-page') },
+                ],
+              },
             ],
           },
           { path: 'alimentos/novo', lazy: () => import('./pages/foods/food-form-page') },

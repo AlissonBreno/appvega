@@ -38,6 +38,16 @@ function serve(): Calls {
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json({ ...day, date: String(params.date) } satisfies Day),
     ),
+    http.get('*/api/v1/me/goals', () =>
+      HttpResponse.json({
+        effectiveFrom: DATE,
+        kcal: 2000,
+        carbG: 250,
+        proteinG: 100,
+        fatG: 67,
+        source: 'manual',
+      }),
+    ),
     http.get('*/api/v1/foods', () => HttpResponse.json([])),
     http.get('*/api/v1/foods/emoji-suggestion', ({ request }) => {
       const name = new URL(request.url).searchParams.get('name') ?? '';

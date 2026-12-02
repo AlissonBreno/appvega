@@ -19,7 +19,7 @@ const errorText = (input: HTMLElement) =>
 describe('Trocar senha', () => {
   it('os campos usam o autocomplete de senha atual e nova', async () => {
     serveProfile();
-    renderWithSession('/perfil');
+    renderWithSession('/perfil/senha');
     const senha = await section('Trocar senha');
     expect(field(senha, 'Senha atual').autocomplete).toBe('current-password');
     expect(field(senha, 'Nova senha').autocomplete).toBe('new-password');
@@ -29,7 +29,7 @@ describe('Trocar senha', () => {
 
   it('uma confirmação diferente bloqueia o envio', async () => {
     const calls = serveProfile();
-    renderWithSession('/perfil');
+    renderWithSession('/perfil/senha');
     const senha = await section('Trocar senha');
 
     fill(senha, 'senha-antiga', 'senha-nova-123', 'senha-nova-124');
@@ -55,7 +55,7 @@ describe('Trocar senha', () => {
           { status: 400 },
         ),
     });
-    renderWithSession('/perfil');
+    renderWithSession('/perfil/senha');
     const senha = await section('Trocar senha');
 
     fill(senha, 'senha-errada', 'senha-nova-123', 'senha-nova-123');
@@ -73,7 +73,7 @@ describe('Trocar senha', () => {
 
   it('sucesso limpa os campos e avisa que as outras sessões foram encerradas', async () => {
     const calls = serveProfile();
-    renderWithSession('/perfil');
+    renderWithSession('/perfil/senha');
     const senha = await section('Trocar senha');
 
     fill(senha, 'senha-antiga', 'senha-nova-123', 'senha-nova-123');

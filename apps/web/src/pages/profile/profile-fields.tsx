@@ -4,39 +4,6 @@ import { z } from 'zod';
 import { ApiRequestError, NetworkError } from '~/api/client';
 import { Input } from '~/components/ui/shadcn/input';
 import { Label } from '~/components/ui/shadcn/label';
-import { cn } from '~/lib/utils';
-
-/** Seção do Perfil: um cartão com título h2 (a página já tem o h1 "Perfil & metas"). */
-export function ProfileSection({
-  title,
-  children,
-  className,
-  bare = false,
-}: {
-  title: string;
-  children: ReactNode;
-  className?: string;
-  /** Sem o cartão próprio: a seção mora dentro de outro card (Ferramentas). */
-  bare?: boolean;
-}) {
-  const headingId = useId();
-  return (
-    <section
-      aria-labelledby={headingId}
-      className={cn(
-        bare
-          ? 'flex flex-col gap-3 border-t border-border pt-4'
-          : 'flex flex-col gap-4 rounded-xl bg-surface p-4 ring-1 ring-foreground/10',
-        className,
-      )}
-    >
-      <h2 id={headingId} className={cn('font-semibold text-text', bare ? 'text-base' : 'text-lg')}>
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
 
 const describedBy = (...ids: (string | false | undefined)[]) =>
   ids.filter(Boolean).join(' ') || undefined;

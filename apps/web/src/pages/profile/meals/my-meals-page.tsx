@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { MAX_ACTIVE_MEALS, type Meal } from '@vega/domain';
-import { Archive, ArrowDown, ArrowUp, ChevronLeft, Pencil } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, Pencil } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -10,12 +10,12 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Link } from 'react-router';
 import { ApiRequestError } from '~/api/client';
 import { useArchiveMeal, useMeals, useReorderMeals, useRestoreMeal } from '~/api/meals';
 import { Button } from '~/components/ui/shadcn/button';
 import { useOnline } from '~/hooks/use-online';
 import { queryKeys } from '~/query/keys';
+import { ProfileOverlay } from '../profile-overlay';
 import { OfflineHint, writeErrorMessage } from '../profile-fields';
 import { MealFormDialog, type MealDialogTarget } from './meal-form-dialog';
 
@@ -435,7 +435,9 @@ function LoadError({ what, retry }: { what: string; retry: () => void }) {
   );
 }
 
-/** `/perfil/refeicoes` (carregado sob demanda): as refeições do usuário (D1, UC11–UC16). */
+/** `/perfil/refeicoes`: painel sobre o Perfil (diálogo no desktop, tela cheia no celular). */
+export const handle = { coversShell: true };
+
 export function Component() {
   const active = useMeals();
   const archived = useMeals({ archived: true });
@@ -450,49 +452,43 @@ export function Component() {
   };
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      <Link
-        to="/perfil"
-        className="-ml-2 flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-medium text-text-muted outline-none hover:text-text focus-visible:ring-3 focus-visible:ring-ring"
-      >
-        <ChevronLeft aria-hidden="true" className="size-4" />
-        Perfil
-      </Link>
-      <h1 className="text-2xl font-bold">Minhas refeições</h1>
-      <p className="text-sm text-text-muted">
-        A ordem daqui é a ordem do dia. Arquivar não apaga os registros: a refeição continua nos
-        dias em que foi usada.
-      </p>
-      <OfflineHint online={online} />
-
-      {active.data ? (
-        <ActiveMeals
-          meals={active.data}
-          online={online}
-          onEdit={openDialog}
-          focusRequest={focusRequest}
-          onFocusRequest={setFocusRequest}
-        />
-      ) : active.isPending ? (
-        <p role="status" className="text-text-muted">
-          Carregando as refeições…
+    <ProfileOverlay title="Minhas refeições">
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-text-muted">
+          A ordem daqui é a ordem do dia. Arquivar não apaga os registros: a refeição continua nos
+          dias em que foi usada.
         </p>
-      ) : (
-        <LoadError what="as refeições" retry={() => void active.refetch()} />
-      )}
+        <OfflineHint online={online} />
 
-      {archived.data ? (
-        <ArchivedMeals
-          meals={archived.data}
-          activeCount={active.data?.length ?? 0}
-          online={online}
-          onRestored={(id) => setFocusRequest({ target: 'meal', id })}
-        />
-      ) : archived.isPending ? null : (
-        <LoadError what="as refeições arquivadas" retry={() => void archived.refetch()} />
-      )}
+        {active.data ? (
+          <ActiveMeals
+            meals={active.data}
+            online={online}
+            onEdit={openDialog}
+            focusRequest={focusRequest}
+            onFocusRequest={setFocusRequest}
+          />
+        ) : active.isPending ? (
+          <p role="status" className="text-text-muted">
+            Carregando as refeições…
+          </p>
+        ) : (
+          <LoadError what="as refeições" retry={() => void active.refetch()} />
+        )}
 
-      <MealFormDialog target={dialog} onClose={() => setDialog(null)} finalFocus={opener} />
-    </div>
+        {archived.data ? (
+          <ArchivedMeals
+            meals={archived.data}
+            activeCount={active.data?.length ?? 0}
+            online={online}
+            onRestored={(id) => setFocusRequest({ target: 'meal', id })}
+          />
+        ) : archived.isPending ? null : (
+          <LoadError what="as refeições arquivadas" retry={() => void archived.refetch()} />
+        )}
+
+        <MealFormDialog target={dialog} onClose={() => setDialog(null)} finalFocus={opener} />
+      </div>
+    </ProfileOverlay>
   );
 }

@@ -1,7 +1,9 @@
 import { todayLocal } from '@vega/domain';
 import { LogOut } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
+import { useOutlet } from 'react-router';
 import { useGoals, useMe, useSaveGoals } from '~/api/me';
+import { useDesktop } from '~/hooks/use-desktop';
 import { useAuth } from '~/auth/use-auth';
 import { ScreenHeader } from '~/components/shared/screen-header';
 import { Button } from '~/components/ui/shadcn/button';
@@ -20,13 +22,13 @@ function LogoutButton() {
       variant="outline"
       aria-busy={leaving || undefined}
       disabled={leaving}
-      className="h-[60px] w-full gap-2 rounded-xl border-danger bg-transparent text-base font-normal text-danger hover:bg-danger/12 hover:text-danger"
+      className="h-[60px] min-h-[60px] w-full gap-2 rounded-lg border-danger bg-transparent px-4 text-base leading-[21px] font-light text-danger opacity-100 transition-[background-color] duration-150 ease hover:bg-danger/12 hover:text-danger active:translate-y-0 disabled:opacity-100 dark:border-danger dark:bg-transparent dark:text-danger dark:hover:bg-danger/12 dark:hover:text-danger"
       onClick={() => {
         setLeaving(true);
         void logout();
       }}
     >
-      <LogOut aria-hidden="true" className="size-4" />
+      <LogOut aria-hidden="true" className="size-4 text-danger" />
       Sair da conta
     </Button>
   );
@@ -80,48 +82,55 @@ export function Component() {
   const today = todayLocal();
   const { data: me } = useMe();
   const { data: goals } = useGoals(today);
+  // `/perfil/refeicoes`, `/perfil/dados` e `/perfil/senha` abrem sobre esta tela. No celular ela fica inerte.
+  const overlay = useOutlet();
+  const desktop = useDesktop();
+  const covered = overlay !== null && !desktop;
 
   return (
     <>
-      <ScreenHeader
-        icon="user-cog"
-        title="Perfil & metas"
-        subtitle="Configure suas metas nutricionais"
-        align="wide"
-      />
-      <div className="-mx-4 -mt-4 flex flex-col gap-4 px-4 pt-8 pb-4 lg:grid lg:grid-cols-[minmax(280px,420px)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:px-[150px]">
-        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
-          <div className="order-1 lg:order-none">
-            {me ? (
-              <ProfileSummary me={me} kcalGoal={goals?.kcal} />
-            ) : (
-              <p role="status" className="text-text-muted">
-                Carregando o perfil…
-              </p>
-            )}
-          </div>
-          {me ? (
-            <div className="order-3 lg:order-none">
-              <ToolsCard me={me} />
+      <div inert={covered}>
+        <ScreenHeader
+          icon="user-cog"
+          title="Perfil & metas"
+          subtitle="Configure suas metas nutricionais"
+          align="wide"
+        />
+        <div className="-mx-4 -mt-4 flex flex-col gap-4 px-4 pt-8 pb-4 lg:grid lg:grid-cols-[minmax(280px,420px)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:px-[150px]">
+          <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+            <div className="order-1 lg:order-none">
+              {me ? (
+                <ProfileSummary me={me} kcalGoal={goals?.kcal} />
+              ) : (
+                <p role="status" className="text-text-muted">
+                  Carregando o perfil…
+                </p>
+              )}
             </div>
-          ) : null}
-          <div className="order-4 lg:order-none">
-            <AboutCard />
-          </div>
-          <div className="order-5 lg:order-none">
-            <LogoutButton />
-          </div>
-        </div>
-        <div className="contents lg:block lg:min-w-0">
-          <div className="order-2 lg:order-none">
             {me ? (
-              <GoalsCard>
-                <GoalsSection today={today} latestWeightKg={me.latestWeight?.weightKg ?? null} />
-              </GoalsCard>
+              <div className="order-3 lg:order-none">
+                <ToolsCard />
+              </div>
             ) : null}
+            <div className="order-4 lg:order-none">
+              <AboutCard />
+            </div>
+            <div className="order-5 lg:order-none">
+              <LogoutButton />
+            </div>
+          </div>
+          <div className="contents lg:block lg:min-w-0">
+            <div className="order-2 lg:order-none">
+              {me ? (
+                <GoalsCard>
+                  <GoalsSection today={today} latestWeightKg={me.latestWeight?.weightKg ?? null} />
+                </GoalsCard>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>
+      {overlay}
     </>
   );
 }

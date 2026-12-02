@@ -7,7 +7,7 @@ import { renderWithSession } from '~/test/render-with-session';
 describe('Peso', () => {
   it('a data começa em hoje e "72,4" envia {weightKg: 72.4}', async () => {
     const calls = serveProfile();
-    renderWithSession('/perfil');
+    renderWithSession('/perfil/dados');
     const peso = await section('Peso');
 
     expect((within(peso).getByLabelText('Data') as HTMLInputElement).value).toBe(todayLocal());
@@ -21,7 +21,7 @@ describe('Peso', () => {
 
   it('peso fora dos limites do domain mostra o erro no campo e não envia', async () => {
     const calls = serveProfile();
-    renderWithSession('/perfil');
+    renderWithSession('/perfil/dados');
     const peso = await section('Peso');
 
     const input = within(peso).getByLabelText('Peso (kg)');

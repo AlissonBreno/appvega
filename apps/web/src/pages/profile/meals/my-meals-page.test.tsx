@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { CreateMealBody, Meal, PatchMealBody } from '@vega/domain';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { goals } from '~/test/profile';
 import { renderWithSession } from '~/test/render-with-session';
 import { server } from '~/test/server';
 
@@ -44,6 +45,7 @@ function serveMeals(options: ServeOptions = {}): Calls {
         new URL(request.url).searchParams.get('archived') === 'true' ? archived : positioned(),
       ),
     ),
+    http.get('*/api/v1/me/goals', () => HttpResponse.json(goals)),
     http.put('*/api/v1/meals/order', async ({ request }) => {
       const { ids } = (await request.json()) as { ids: string[] };
       calls.orders.push(ids);
@@ -99,7 +101,7 @@ describe('Minhas refeições', () => {
     const calls = serveMeals();
     renderWithSession('/perfil/refeicoes');
     const list = await activeList();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Minhas refeições' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Minhas refeições' })).toBeTruthy();
 
     fireEvent.click(within(list).getByRole('button', { name: 'Subir Almoço' }));
 
