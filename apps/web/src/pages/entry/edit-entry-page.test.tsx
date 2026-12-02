@@ -59,6 +59,18 @@ describe('Editar registro', () => {
     expect(within(preview).getByText('315,2')).toBeTruthy();
     expect(screen.queryByText(/999/)).toBeNull();
 
+    // Tabela Nutricional recolhida traz o mesmo conjunto de 6 itens da tela de adição.
+    expect(screen.queryByRole('table', { name: 'Tabela Nutricional' })).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Tabela Nutricional' }));
+    const table = await within(panel).findByRole('table', { name: 'Tabela Nutricional' });
+    expect(
+      within(table)
+        .getAllByRole('rowheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Umidade', 'Colesterol', 'Fibra alimentar', 'Cinzas', 'Cálcio', 'Magnésio']);
+    await waitFor(() => expect(within(table).getByText('1,3 g')).toBeTruthy());
+    expect(screen.queryByText(/999/)).toBeNull();
+
     fireEvent.click(within(panel).getByRole('button', { name: 'SALVAR NA REFEIÇÃO' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(router.state.location.search).toBe(`?d=${DATE}`);

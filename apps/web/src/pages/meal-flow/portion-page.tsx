@@ -5,34 +5,11 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ApiRequestError } from '~/api/client';
 import { useFood } from '~/api/foods';
 import { Button, buttonVariants } from '~/components/ui/shadcn/button';
-import { formatNutrient } from '~/lib/format';
 import { useBatchActions } from './batch-context';
 import { useFlow } from './flow-context';
 import { FlowScreen } from './flow-frame';
 import { parsePortion } from './portion-input';
-import { PortionView, type NutrientFactRow } from './portion-view';
-
-/** Micronutrientes da TACO mostrados (chaves de `nutrients`), na ordem da tabela. */
-const NUTRIENTS: ReadonlyArray<readonly [key: string, label: string, unit: string]> = [
-  ['cholesterol', 'Colesterol', 'mg'],
-  ['calcium', 'Cálcio', 'mg'],
-  ['magnesium', 'Magnésio', 'mg'],
-  ['manganese', 'Manganês', 'mg'],
-  ['phosphorus', 'Fósforo', 'mg'],
-  ['iron', 'Ferro', 'mg'],
-  ['sodium', 'Sódio', 'mg'],
-  ['potassium', 'Potássio', 'mg'],
-  ['copper', 'Cobre', 'mg'],
-  ['zinc', 'Zinco', 'mg'],
-  ['retinol', 'Retinol', 'µg'],
-  ['thiamin', 'Tiamina', 'mg'],
-  ['riboflavin', 'Riboflavina', 'mg'],
-  ['pyridoxine', 'Piridoxina', 'mg'],
-  ['niacin', 'Niacina', 'mg'],
-  ['vitaminC', 'Vitamina C', 'mg'],
-];
-
-const DASH = '—';
+import { buildNutritionFacts, PortionView } from './portion-view';
 
 const per100Of = (food: FoodDetail): Macros => ({
   kcal: food.kcal,
@@ -40,22 +17,6 @@ const per100Of = (food: FoodDetail): Macros => ({
   proteinG: food.proteinG,
   fatG: food.fatG,
 });
-
-const buildExtraFacts = (food: FoodDetail, grams: number | null): NutrientFactRow[] => {
-  const scale = (value: number) => (grams === null ? null : (value * grams) / 100);
-  const rows: NutrientFactRow[] = [];
-  if (food.fiberG !== null) {
-    const fiber = scale(food.fiberG);
-    rows.push(['Fibra', fiber === null ? DASH : formatNutrient(fiber, 'g')]);
-  }
-  for (const [key, label, unit] of NUTRIENTS) {
-    const raw = food.nutrients[key];
-    if (raw === undefined) continue;
-    const value = scale(raw);
-    rows.push([label, value === null ? DASH : formatNutrient(value, unit)]);
-  }
-  return rows;
-};
 
 function FoodPortion({ food }: { food: FoodDetail }) {
   const { date, mealId, mealEmoji, subtitle, goals, close } = useFlow();
@@ -102,7 +63,7 @@ function FoodPortion({ food }: { food: FoodDetail }) {
         goals={goals}
         gramsText={text}
         onGramsChange={setText}
-        extraFacts={buildExtraFacts(food, grams)}
+        facts={buildNutritionFacts(food, grams)}
         headerAction={
           food.isOwn ? (
             <Link

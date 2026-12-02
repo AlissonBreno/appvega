@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiRequestError, NetworkError } from '~/api/client';
 import { useDay, useUpdateEntry } from '~/api/diary';
+import { useFood } from '~/api/foods';
 import { Button, buttonVariants } from '~/components/ui/shadcn/button';
 import { useDesktop } from '~/hooks/use-desktop';
 import { useOnline } from '~/hooks/use-online';
@@ -11,7 +12,7 @@ import { dayHref, isIsoDay, longDate } from '~/pages/home/dates';
 import { FlowContext } from '~/pages/meal-flow/flow-context';
 import { FlowContainer, FlowScreen } from '~/pages/meal-flow/flow-frame';
 import { parsePortion, portionText } from '~/pages/meal-flow/portion-input';
-import { PortionView } from '~/pages/meal-flow/portion-view';
+import { buildNutritionFacts, PortionView } from '~/pages/meal-flow/portion-view';
 
 /** Lido pelo `AppShell`: no celular, a edição cobre a tela e a barra de abas some. */
 export const handle = { coversShell: true };
@@ -44,6 +45,8 @@ const EntryPortion = ({
 }: EntryPortionProps) => {
   const online = useOnline();
   const update = useUpdateEntry(date);
+  // Carrega os nutrientes da Tabela Nutricional (calorias e macros continuam usando `entry.per100` congelado).
+  const { data: food } = useFood(entry.foodId);
   const [text, setText] = useState(() => portionText(entry.grams));
   const grams = parsePortion(text);
 
@@ -99,6 +102,12 @@ const EntryPortion = ({
         gramsText={text}
         onGramsChange={setText}
         preciseKcal
+        facts={buildNutritionFacts(food, grams)}
+        bodyFooter={
+          food?.source === 'taco' ? (
+            <p className="text-xs text-text-muted">Fonte: TACO (NEPA/UNICAMP)</p>
+          ) : null
+        }
         disabled={update.isPending}
       />
     </FlowScreen>

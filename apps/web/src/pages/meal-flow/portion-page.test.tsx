@@ -70,16 +70,48 @@ describe('Porção (adicionar)', () => {
     expect(gramsInput().value).toBe('250');
   });
 
-  it('um alimento da TACO mostra "Fonte: TACO (NEPA/UNICAMP)" e "Tabela Nutricional" recolhida', async () => {
-    serve();
+  it('um alimento da TACO mostra "Fonte: TACO (NEPA/UNICAMP)" e "Tabela Nutricional" recolhida com os 6 itens do padrão', async () => {
+    serve({
+      ...arrozDetail,
+      fiberG: 2.7,
+      nutrients: {
+        moisture: 70.1,
+        ash: 0.5,
+        calcium: 5,
+        magnesium: 59,
+        iron: 0.3,
+        sodium: 1,
+      },
+    });
     renderWithSession(PATH);
     expect(await screen.findByText('Fonte: TACO (NEPA/UNICAMP)')).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Tabela Nutricional' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tabela Nutricional' }));
     const table = await screen.findByRole('table', { name: 'Tabela Nutricional' });
-    expect(within(table).getByText('Fibra')).toBeTruthy();
-    expect(within(table).getByText('Cálcio')).toBeTruthy();
+    const headers = within(table)
+      .getAllByRole('rowheader')
+      .map((cell) => cell.textContent);
+    expect(headers).toEqual([
+      'Umidade',
+      'Colesterol',
+      'Fibra alimentar',
+      'Cinzas',
+      'Cálcio',
+      'Magnésio',
+    ]);
+    expect(within(table).getByText('70,1 %')).toBeTruthy();
+    expect(within(table).getByText('NA mg')).toBeTruthy();
+    expect(within(table).getByText('2,7 g')).toBeTruthy();
+    expect(within(table).getByText('0,5 g')).toBeTruthy();
+    expect(within(table).getByText('5 mg')).toBeTruthy();
+    expect(within(table).getByText('59 mg')).toBeTruthy();
+
+    // Alterar gramas escala os nutrientes, mas Umidade (%) permanece constante.
+    fireEvent.change(gramsInput(), { target: { value: '200' } });
+    expect(within(table).getByText('70,1 %')).toBeTruthy();
+    expect(within(table).getByText('5,4 g')).toBeTruthy();
+    expect(within(table).getByText('118 mg')).toBeTruthy();
   });
 
   it('alimento próprio sem crédito da TACO e com aviso de plausibilidade', async () => {

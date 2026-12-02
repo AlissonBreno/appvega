@@ -1,4 +1,4 @@
-import { scalePer100, type Macros } from '@vega/domain';
+import { scalePer100, type FoodDetail, type Macros } from '@vega/domain';
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
@@ -8,9 +8,7 @@ import {
 } from '~/components/ui/shadcn/collapsible';
 import {
   formatGrams,
-  formatKcal,
   formatKcalNumber,
-  formatKcalPrecise,
   formatKcalPreciseNumber,
 } from '~/lib/format';
 import { PortionInput, parsePortion } from './portion-input';
@@ -23,10 +21,49 @@ const MACRO_COLUMNS = [
   { key: 'fatG', emoji: '🥑', label: 'Gorduras', fill: 'bg-fat' },
 ] as const;
 
-const macroPercent = (grams: number, goal: number): number =>
-  goal > 0 ? Math.min(100, Math.max(0, (grams / goal) * 100)) : 0;
+const factFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+type FactSpec = {
+  label: string;
+  unit: string;
+  scales: boolean;
+  read: (food: FoodDetail) => number | null | undefined;
+};
+
+/** Mesmo conjunto e ordem de informações da Tabela Nutricional do protótipo (`deprecated`). */
+const NUTRITION_FACTS: readonly FactSpec[] = [
+  { label: 'Umidade', unit: '%', scales: false, read: (food) => food.nutrients.moisture },
+  { label: 'Colesterol', unit: 'mg', scales: true, read: (food) => food.nutrients.cholesterol },
+  { label: 'Fibra alimentar', unit: 'g', scales: true, read: (food) => food.fiberG },
+  { label: 'Cinzas', unit: 'g', scales: true, read: (food) => food.nutrients.ash },
+  { label: 'Cálcio', unit: 'mg', scales: true, read: (food) => food.nutrients.calcium },
+  { label: 'Magnésio', unit: 'mg', scales: true, read: (food) => food.nutrients.magnesium },
+];
 
 export type NutrientFactRow = readonly [label: string, value: string];
+
+/** Monta as 6 linhas da Tabela Nutricional escaladas pela porção (ou `NA <unidade>` quando ausente). */
+export const buildNutritionFacts = (
+  food: FoodDetail | undefined,
+  grams: number | null,
+): NutrientFactRow[] =>
+  NUTRITION_FACTS.map((spec) => {
+    const raw = food ? spec.read(food) : undefined;
+    if (raw === null || raw === undefined) {
+      return [spec.label, `NA ${spec.unit}`] as const;
+    }
+    if (!spec.scales) {
+      return [spec.label, `${factFormat.format(raw)} ${spec.unit}`] as const;
+    }
+    if (grams === null) {
+      return [spec.label, DASH] as const;
+    }
+    const scaled = (raw * grams) / 100;
+    return [spec.label, `${factFormat.format(scaled)} ${spec.unit}`] as const;
+  });
+
+const macroPercent = (grams: number, goal: number): number =>
+  goal > 0 ? Math.min(100, Math.max(0, (grams / goal) * 100)) : 0;
 
 type PortionViewProps = {
   emoji: string;
@@ -37,8 +74,8 @@ type PortionViewProps = {
   onGramsChange: (text: string) => void;
   /** Na edição, mantém até 1 casa decimal nas kcal (ex.: `315,2`). */
   preciseKcal?: boolean;
-  /** Linhas extras da Tabela Nutricional recolhida (fibras e micronutrientes). */
-  extraFacts?: NutrientFactRow[];
+  /** Linhas da Tabela Nutricional recolhida (padrão do `deprecated`). */
+  facts: NutrientFactRow[];
   /** Aviso de plausibilidade (alimento próprio) ou nota adicional. */
   notice?: ReactNode;
   /** Ação opcional ao lado do nome (ex.: "Editar alimento"). */
@@ -61,7 +98,7 @@ export const PortionView = ({
   gramsText,
   onGramsChange,
   preciseKcal = false,
-  extraFacts = [],
+  facts,
   notice,
   headerAction,
   bodyFooter,
@@ -75,21 +112,6 @@ export const PortionView = ({
       : preciseKcal
         ? formatKcalPreciseNumber(macros.kcal)
         : formatKcalNumber(macros.kcal);
-
-  const facts: NutrientFactRow[] = [
-    [
-      'Calorias',
-      macros === null
-        ? DASH
-        : preciseKcal
-          ? formatKcalPrecise(macros.kcal)
-          : formatKcal(macros.kcal),
-    ],
-    ['Carboidratos', macros === null ? DASH : formatGrams(macros.carbG)],
-    ['Proteínas', macros === null ? DASH : formatGrams(macros.proteinG)],
-    ['Gorduras', macros === null ? DASH : formatGrams(macros.fatG)],
-    ...extraFacts,
-  ];
 
   return (
     <div className="flex flex-col gap-6">
@@ -138,7 +160,7 @@ export const PortionView = ({
         </section>
 
         <Collapsible className="overflow-hidden rounded-2xl border border-border bg-surface">
-          <CollapsibleTrigger className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-4 bg-surface-nested px-4 py-3 text-left text-base leading-[1.3] font-medium text-text outline-none focus-visible:ring-3 focus-visible:ring-ring">
+          <CollapsibleTrigger className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-4 bg-surface-nested px-4 py-3 text-left text-base leading-[1.3] font-medium text-text outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
             <span>Tabela Nutricional</span>
             <ChevronDown
               aria-hidden="true"
