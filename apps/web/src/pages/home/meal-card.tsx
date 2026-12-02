@@ -48,7 +48,6 @@ export const MealCard = ({
   const summaryRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const [revealedEntryId, setRevealedEntryId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Entry | null>(null);
 
   const mealKcal = meal.entries.reduce((sum, entry) => sum + entry.kcal, 0);
@@ -75,7 +74,6 @@ export const MealCard = ({
   ].filter((segment) => segment.fraction > 0);
 
   const addHref = `/refeicao/${meal.id}/buscar?d=${date}`;
-  const activeRevealedId = open ? revealedEntryId : null;
 
   const openConfirmation = (entry: Entry) => {
     returnFocusRef.current = document.getElementById(entryRemoveId(entry.id));
@@ -192,10 +190,6 @@ export const MealCard = ({
                     entry={entry}
                     date={date}
                     writable={online}
-                    revealed={activeRevealedId === entry.id}
-                    onToggleReveal={() =>
-                      setRevealedEntryId((current) => (current === entry.id ? null : entry.id))
-                    }
                     onRemove={openConfirmation}
                   />
                 ))}

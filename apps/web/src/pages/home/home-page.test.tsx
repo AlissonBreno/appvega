@@ -350,4 +350,39 @@ describe('Home', () => {
     ).getByRole('button');
     await waitFor(() => expect(document.activeElement).toBe(headingButton));
   });
+
+  it('no celular, cada item abre e fecha sua gaveta de ações de forma independente', async () => {
+    serveDays();
+    renderWithSession(`/?d=${DATE}`);
+    await screen.findByText(formatKcalNumber(1108));
+    expandMeal('Almoço');
+
+    const grips = screen.getAllByRole('button', { name: 'Ações de Arroz branco cozido' });
+    const firstRow = grips[0]!.closest('li')!;
+    const secondRow = grips[1]!.closest('li')!;
+
+    expect(grips[0]!.getAttribute('aria-expanded')).toBe('false');
+    expect(grips[1]!.getAttribute('aria-expanded')).toBe('false');
+
+    // Swipe para a esquerda abre a primeira gaveta.
+    fireEvent.touchStart(firstRow, { touches: [{ clientX: 240, clientY: 100 }] });
+    fireEvent.touchEnd(firstRow, { changedTouches: [{ clientX: 120, clientY: 102 }] });
+    expect(grips[0]!.getAttribute('aria-expanded')).toBe('true');
+    expect(firstRow.scrollLeft).toBe(104);
+
+    // Abrir a segunda via scroll nativo mantém a primeira aberta, sem interferir nela.
+    secondRow.scrollLeft = 104;
+    fireEvent.scroll(secondRow);
+    expect(grips[1]!.getAttribute('aria-expanded')).toBe('true');
+    expect(grips[0]!.getAttribute('aria-expanded')).toBe('true');
+    expect(firstRow.scrollLeft).toBe(104);
+
+    // Swipe para a direita fecha apenas a segunda gaveta.
+    fireEvent.touchStart(secondRow, { touches: [{ clientX: 120, clientY: 100 }] });
+    fireEvent.touchEnd(secondRow, { changedTouches: [{ clientX: 240, clientY: 102 }] });
+    expect(grips[1]!.getAttribute('aria-expanded')).toBe('false');
+    expect(secondRow.scrollLeft).toBe(0);
+    expect(grips[0]!.getAttribute('aria-expanded')).toBe('true');
+    expect(firstRow.scrollLeft).toBe(104);
+  });
 });
