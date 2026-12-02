@@ -29,6 +29,12 @@ export const addDays = (day: string, n: number): string => {
   return toIso(d);
 };
 
+/** Dias de calendário de `start` até `end` (negativo quando `end` vem antes). */
+export const daysBetween = (start: string, end: string): number => {
+  const ms = parseIso(end).getTime() - parseIso(start).getTime();
+  return Math.round(ms / 86_400_000);
+};
+
 /** Sete dias, de segunda a domingo, da semana que contém `day`. */
 export const weekOf = (day: string): string[] => {
   const dow = parseIso(day).getUTCDay(); // 0 = domingo

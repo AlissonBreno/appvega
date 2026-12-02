@@ -1,38 +1,50 @@
 import { todayLocal } from '@vega/domain';
-import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { LogOut } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import { useGoals, useMe, useSaveGoals } from '~/api/me';
 import { useAuth } from '~/auth/use-auth';
 import { ScreenHeader } from '~/components/shared/screen-header';
 import { Button } from '~/components/ui/shadcn/button';
 import { AboutCard } from './about-card';
-import { ChangePasswordForm } from './change-password-form';
 import { GoalsForm } from './goals-form';
-import { ProfileSection } from './profile-fields';
-import { ProfileForm } from './profile-form';
 import { ProfileSummary } from './profile-summary';
-import { ThemeField } from './theme-field';
-import { WeightForm } from './weight-form';
+import { ToolsCard } from './tools-card';
 
-/** "Sair": usa o logout do `AuthProvider` (servidor, dados locais e ida ao login, nessa ordem). */
+/** "Sair da conta": logout do `AuthProvider` (servidor, dados locais e ida ao login). */
 function LogoutButton() {
   const { logout } = useAuth();
   const [leaving, setLeaving] = useState(false);
   return (
     <Button
       type="button"
-      variant="destructive"
-      className="self-start"
+      variant="outline"
       aria-busy={leaving || undefined}
       disabled={leaving}
+      className="h-[60px] w-full gap-2 rounded-xl border-danger bg-transparent text-base font-normal text-danger hover:bg-danger/12 hover:text-danger"
       onClick={() => {
         setLeaving(true);
         void logout();
       }}
     >
-      Sair
+      <LogOut aria-hidden="true" className="size-4" />
+      Sair da conta
     </Button>
+  );
+}
+
+function GoalsCard({ children }: { children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col rounded-2xl bg-surface p-6 ring-1 ring-foreground/10"
+    >
+      <h2 id={headingId} className="text-2xl leading-[21px] font-bold text-text">
+        <span aria-hidden="true">🎯 </span>
+        Metas Diárias
+      </h2>
+      {children}
+    </section>
   );
 }
 
@@ -40,7 +52,6 @@ function GoalsSection({ today, latestWeightKg }: { today: string; latestWeightKg
   const { data: goals, isPending, refetch } = useGoals(today);
   const save = useSaveGoals();
   if (goals) {
-    // A chave recria o formulário quando as metas em vigor mudam (outra versão ou outro aparelho).
     const key = `${goals.effectiveFrom}:${goals.kcal}:${goals.carbG}:${goals.proteinG}:${goals.fatG}`;
     return <GoalsForm key={key} save={save} goals={goals} latestWeightKg={latestWeightKg} />;
   }
@@ -61,7 +72,10 @@ function GoalsSection({ today, latestWeightKg }: { today: string; latestWeightKg
   );
 }
 
-/** `/perfil` (carregado sob demanda): resumo, dados, metas, peso, tema, senha, sair e sobre. */
+/**
+ * `/perfil`: no desktop, identidade e ferramentas à esquerda e metas à direita.
+ * No celular a ordem é resumo, metas, ferramentas, sobre e sair.
+ */
 export function Component() {
   const today = todayLocal();
   const { data: me } = useMe();
@@ -73,54 +87,41 @@ export function Component() {
         icon="user-cog"
         title="Perfil & metas"
         subtitle="Configure suas metas nutricionais"
+        align="wide"
       />
-      <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      {me ? (
-        <>
-          <ProfileSection title="Resumo">
-            <ProfileSummary me={me} kcalGoal={goals?.kcal} />
-          </ProfileSection>
-
-          <Link
-            to="/perfil/refeicoes"
-            className="flex min-h-11 items-center justify-between rounded-xl bg-surface px-4 py-3 font-semibold text-text ring-1 ring-foreground/10 outline-none hover:bg-surface-nested/60 focus-visible:ring-3 focus-visible:ring-ring"
-          >
-            Minhas refeições
-            <ChevronRight aria-hidden="true" className="size-5 text-text-muted" />
-          </Link>
-
-          <ProfileSection title="Metas">
-            <GoalsSection today={today} latestWeightKg={me.latestWeight?.weightKg ?? null} />
-          </ProfileSection>
-
-          <ProfileSection title="Peso">
-            <WeightForm />
-          </ProfileSection>
-
-          <ProfileSection title="Dados pessoais">
-            <ProfileForm key={me.id} me={me} />
-          </ProfileSection>
-
-          <ProfileSection title="Tema">
-            <ThemeField />
-          </ProfileSection>
-
-          <ProfileSection title="Trocar senha">
-            <ChangePasswordForm />
-          </ProfileSection>
-        </>
-      ) : (
-        <p role="status" className="text-text-muted">
-          Carregando o perfil…
-        </p>
-      )}
-
-      <LogoutButton />
-
-      <ProfileSection title="Sobre">
-        <AboutCard />
-      </ProfileSection>
-    </div>
+      <div className="-mx-4 -mt-4 flex flex-col gap-4 px-4 pt-8 pb-4 lg:grid lg:grid-cols-[minmax(280px,420px)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:px-[150px]">
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          <div className="order-1 lg:order-none">
+            {me ? (
+              <ProfileSummary me={me} kcalGoal={goals?.kcal} />
+            ) : (
+              <p role="status" className="text-text-muted">
+                Carregando o perfil…
+              </p>
+            )}
+          </div>
+          {me ? (
+            <div className="order-3 lg:order-none">
+              <ToolsCard me={me} />
+            </div>
+          ) : null}
+          <div className="order-4 lg:order-none">
+            <AboutCard />
+          </div>
+          <div className="order-5 lg:order-none">
+            <LogoutButton />
+          </div>
+        </div>
+        <div className="contents lg:block lg:min-w-0">
+          <div className="order-2 lg:order-none">
+            {me ? (
+              <GoalsCard>
+                <GoalsSection today={today} latestWeightKg={me.latestWeight?.weightKg ?? null} />
+              </GoalsCard>
+            ) : null}
+          </div>
+        </div>
+      </div>
     </>
   );
 }

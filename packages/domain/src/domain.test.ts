@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, isoDaySchema, todayLocal, weekOf } from './dates.js';
+import { addDays, daysBetween, isoDaySchema, todayLocal, weekOf } from './dates.js';
 import { parseDecimalBR, round1 } from './decimal.js';
 import { scalePer100 } from './portion.js';
 import { sumMacros } from './totals.js';
@@ -24,6 +24,11 @@ describe('datas', () => {
   it('addDays vira o ano', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+  it('daysBetween conta dias de calendário', () => {
+    expect(daysBetween('2026-11-24', '2026-12-01')).toBe(7);
+    expect(daysBetween('2026-12-01', '2026-12-01')).toBe(0);
+    expect(daysBetween('2026-12-02', '2026-12-01')).toBe(-1);
   });
   it('weekOf começa na segunda e vai até domingo', () => {
     const w = weekOf('2026-11-30');

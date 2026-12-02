@@ -40,6 +40,8 @@ export const MeSchema = z.object({
   heightCm: z.number().int().nullable(),
   activityLevel: ActivityLevelSchema.nullable(),
   theme: ThemeSchema,
+  /** Instante de criação da conta (ISO 8601), para “Rastreando há N dias”. */
+  createdAt: z.string().refine((value) => Number.isFinite(Date.parse(value)), 'Data inválida'),
   latestWeight: WeightSchema.nullable(),
 });
 export type Me = z.infer<typeof MeSchema>;

@@ -47,6 +47,7 @@ export class AccountService {
         heightCm: null,
         activityLevel: null,
         theme: user.theme,
+        createdAt: user.createdAt.toISOString(),
         latestWeight: null,
       });
     } catch (error) {

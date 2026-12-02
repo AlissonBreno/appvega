@@ -11,18 +11,26 @@ export function ProfileSection({
   title,
   children,
   className,
+  bare = false,
 }: {
   title: string;
   children: ReactNode;
   className?: string;
+  /** Sem o cartão próprio: a seção mora dentro de outro card (Ferramentas). */
+  bare?: boolean;
 }) {
   const headingId = useId();
   return (
     <section
       aria-labelledby={headingId}
-      className={cn('flex flex-col gap-4 rounded-xl bg-surface p-4 ring-1 ring-foreground/10', className)}
+      className={cn(
+        bare
+          ? 'flex flex-col gap-3 border-t border-border pt-4'
+          : 'flex flex-col gap-4 rounded-xl bg-surface p-4 ring-1 ring-foreground/10',
+        className,
+      )}
     >
-      <h2 id={headingId} className="text-lg font-semibold text-text">
+      <h2 id={headingId} className={cn('font-semibold text-text', bare ? 'text-base' : 'text-lg')}>
         {title}
       </h2>
       {children}

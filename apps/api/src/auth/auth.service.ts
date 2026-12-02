@@ -204,6 +204,7 @@ export class AuthService {
       heightCm: user.heightCm,
       activityLevel: user.activityLevel,
       theme: user.theme,
+      createdAt: user.createdAt.toISOString(),
       latestWeight: latest
         ? { date: isoDay(latest.date), weightKg: latest.weightKg.toNumber() }
         : null,

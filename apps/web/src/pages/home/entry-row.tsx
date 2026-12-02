@@ -101,9 +101,9 @@ export const EntryRow = ({ entry, date, writable, onRemove }: EntryRowProps) => 
       onTouchCancel={() => {
         touchStartRef.current = null;
       }}
-      className="group flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain border-t border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:snap-none lg:overflow-visible"
+      className="group flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain border-t border-border py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:snap-none lg:overflow-visible"
     >
-      <div className="flex w-full shrink-0 snap-start items-center gap-4 py-3 lg:w-auto lg:min-w-0 lg:flex-1">
+      <div className="flex w-full shrink-0 snap-start items-center gap-4 lg:w-auto lg:min-w-0 lg:flex-1">
         <span aria-hidden="true" className="w-8 shrink-0 text-center text-2xl leading-7">
           {entry.foodEmoji}
         </span>
@@ -157,7 +157,7 @@ export const EntryRow = ({ entry, date, writable, onRemove }: EntryRowProps) => 
       <div
         ref={actionsRef}
         className={cn(
-          'flex shrink-0 snap-end items-center gap-2 py-3 pl-2 lg:py-0 lg:pl-4',
+          'flex shrink-0 snap-end items-center gap-2 pl-2 lg:pl-4',
           revealed ? 'lg:flex' : 'lg:hidden lg:group-hover:flex lg:group-focus-within:flex',
         )}
       >

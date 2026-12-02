@@ -1,23 +1,24 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   goalsMacroWarning,
-  macroKcal,
   parseDecimalBR,
   PostGoalsBodySchema,
-  proteinPerKg,
   todayLocal,
   type Goals,
 } from '@vega/domain';
+import { Save } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiRequestError } from '~/api/client';
 import type { useSaveGoals } from '~/api/me';
 import { Button } from '~/components/ui/shadcn/button';
 import { useOnline } from '~/hooks/use-online';
-import { formatDay, formatGrams, formatKcal, formatPerKg } from '~/lib/format';
-import { decimalInput, decimalText, Field, OfflineHint, writeErrorMessage } from './profile-fields';
+import { formatDay, formatGrams, formatKcal } from '~/lib/format';
+import { cn } from '~/lib/utils';
+import { GOAL_STEPS, type GoalField } from './goal-draft';
+import { GoalRow } from './goal-row';
+import { decimalInput, decimalText, OfflineHint, writeErrorMessage } from './profile-fields';
 
-// Limites do contrato do domain (kcal inteira até 20000, gramas até 5000).
 const shape = PostGoalsBodySchema.shape;
 const KCAL_MAX = shape.kcal.maxValue ?? 20000;
 const GRAMS_MAX = shape.carbG.maxValue ?? 5000;
@@ -35,11 +36,23 @@ type FormValues = z.input<typeof FormSchema>;
 
 const number = (text: string) => parseDecimalBR(text) ?? 0;
 
-function saveErrorMessage(error: unknown): string {
-  // 422: `effectiveFrom` fora da janela do servidor (relógio do aparelho muito errado).
+const saveErrorMessage = (error: unknown): string => {
   if (error instanceof ApiRequestError && error.status === 422) return error.message;
   return writeErrorMessage(error);
-}
+};
+
+const ROWS: readonly {
+  field: GoalField;
+  emoji: string;
+  label: string;
+  unit: 'kcal' | 'g';
+  accent: 'secondary' | 'carb' | 'protein' | 'fat';
+}[] = [
+  { field: 'kcal', emoji: '🔥', label: 'Calorias', unit: 'kcal', accent: 'secondary' },
+  { field: 'carbG', emoji: '🍞', label: 'Carboidratos', unit: 'g', accent: 'carb' },
+  { field: 'proteinG', emoji: '🥚', label: 'Proteínas', unit: 'g', accent: 'protein' },
+  { field: 'fatG', emoji: '🥑', label: 'Gordura', unit: 'g', accent: 'fat' },
+];
 
 type GoalsFormProps = {
   /**
@@ -49,47 +62,59 @@ type GoalsFormProps = {
   save: ReturnType<typeof useSaveGoals>;
   /** Metas em vigor hoje (valores iniciais do formulário). */
   goals: Goals;
-  /** Peso mais recente, para a proteína em g/kg; `null` sem peso registrado. */
+  /** Peso mais recente, para a legenda em g/kg; `null` sem peso registrado. */
   latestWeightKg: number | null;
 };
 
 /**
- * Metas manuais (UC08). A kcal digitada é a meta: a soma dos macros (4/4/9) é só informativa,
- * com aviso quando difere mais de 5%. Salvar cria uma versão que vale a partir de hoje.
+ * Metas manuais (UC08), no formato do protótipo: cada macro entre − e +, com g/kg e kcal.
+ * A kcal digitada é a meta. A soma dos macros (4/4/9) só avisa quando difere mais de 5%.
+ * Salvar cria uma versão que vale a partir de hoje.
  */
 export function GoalsForm({ save, goals, latestWeightKg }: GoalsFormProps) {
   const online = useOnline();
+  const saved: FormValues = {
+    kcal: decimalInput(goals.kcal),
+    carbG: decimalInput(goals.carbG),
+    proteinG: decimalInput(goals.proteinG),
+    fatG: decimalInput(goals.fatG),
+  };
   const {
     control,
-    register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(FormSchema),
-    defaultValues: {
-      kcal: decimalInput(goals.kcal),
-      carbG: decimalInput(goals.carbG),
-      proteinG: decimalInput(goals.proteinG),
-      fatG: decimalInput(goals.fatG),
-    },
+    mode: 'onChange',
+    defaultValues: saved,
   });
   const [kcalText, carbText, proteinText, fatText] = useWatch({
     control,
     name: ['kcal', 'carbG', 'proteinG', 'fatG'],
   });
-
-  const kcal = parseDecimalBR(kcalText);
-  const carbG = parseDecimalBR(carbText);
-  const proteinG = parseDecimalBR(proteinText);
-  const fatG = parseDecimalBR(fatText);
-  const hasMacros = carbG !== null && proteinG !== null && fatG !== null;
-  const fromMacros = hasMacros ? macroKcal(carbG, proteinG, fatG) : null;
-  const warning =
-    hasMacros && kcal !== null ? goalsMacroWarning({ kcal, carbG, proteinG, fatG }) : null;
-  const perKg = proteinG !== null ? proteinPerKg(proteinG, latestWeightKg) : null;
+  const draft: FormValues = {
+    kcal: kcalText ?? '',
+    carbG: carbText ?? '',
+    proteinG: proteinText ?? '',
+    fatG: fatText ?? '',
+  };
+  const parsed = FormSchema.safeParse(draft);
+  const changed =
+    parsed.success && (Object.keys(draft) as GoalField[]).some((field) => draft[field] !== saved[field]);
+  const warning = parsed.success
+    ? goalsMacroWarning({
+        kcal: number(draft.kcal),
+        carbG: number(draft.carbG),
+        proteinG: number(draft.proteinG),
+        fatG: number(draft.fatG),
+      })
+    : null;
+  const label = save.isPending ? 'Salvando...' : changed ? 'Salvar alterações' : 'Sem alterações';
+  const active = changed || save.isPending;
 
   const submit = handleSubmit((values) => {
-    if (save.isPending) return;
+    if (!changed || save.isPending || !online) return;
     save.mutate({
       effectiveFrom: todayLocal(),
       kcal: number(values.kcal),
@@ -99,36 +124,31 @@ export function GoalsForm({ save, goals, latestWeightKg }: GoalsFormProps) {
     });
   });
 
-  const decimal = { type: 'text', inputMode: 'decimal', autoComplete: 'off', className: 'tabular-nums' } as const;
+  const edit = (field: GoalField, value: string) => {
+    setValue(field, value, { shouldValidate: true, shouldDirty: true });
+  };
 
   return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+    <form noValidate className="flex flex-col" onSubmit={(event) => void submit(event)}>
       <p className="text-sm text-text-muted">Em vigor desde {formatDay(goals.effectiveFrom)}.</p>
-      <div className="grid grid-cols-2 gap-4">
-        <Field
-          label="Calorias (kcal)"
-          {...decimal}
-          inputMode="numeric"
-          error={errors.kcal?.message}
-          {...register('kcal')}
+      {ROWS.map((row) => (
+        <GoalRow
+          key={row.field}
+          emoji={row.emoji}
+          label={row.label}
+          field={row.field}
+          value={draft[row.field]}
+          unit={row.unit}
+          accent={row.accent}
+          step={GOAL_STEPS[row.field]}
+          weightKg={latestWeightKg}
+          disabled={save.isPending}
+          error={errors[row.field]?.message}
+          onChange={(value) => edit(row.field, value)}
         />
-        <Field label="Carboidratos (g)" {...decimal} error={errors.carbG?.message} {...register('carbG')} />
-        <Field label="Proteínas (g)" {...decimal} error={errors.proteinG?.message} {...register('proteinG')} />
-        <Field label="Gorduras (g)" {...decimal} error={errors.fatG?.message} {...register('fatG')} />
-      </div>
+      ))}
 
       <div role="status" aria-live="polite" className="flex flex-col gap-2 text-sm">
-        {fromMacros !== null ? (
-          <p className="text-text-muted">
-            <span className="tabular-nums">{formatKcal(fromMacros)} pelos macros</span>
-            {perKg !== null ? (
-              <>
-                {' · '}
-                <span className="tabular-nums">{formatPerKg(perKg)} de proteína</span>
-              </>
-            ) : null}
-          </p>
-        ) : null}
         {warning ? (
           <p className="rounded-lg border border-border bg-surface-nested/60 px-3 py-2 text-text">
             <strong className="font-semibold">Atenção:</strong> as calorias dos macros diferem mais de
@@ -139,19 +159,27 @@ export function GoalsForm({ save, goals, latestWeightKg }: GoalsFormProps) {
       </div>
 
       {save.isError ? (
-        <p role="alert" className="text-sm text-danger-text">
+        <p role="alert" className="mt-2 text-sm text-danger-text">
           {saveErrorMessage(save.error)}
         </p>
       ) : null}
-      <OfflineHint online={online} />
+      <div className="mt-2">
+        <OfflineHint online={online} />
+      </div>
 
       <Button
         type="submit"
-        className="self-start"
         aria-busy={save.isPending || undefined}
-        disabled={save.isPending || !online}
+        disabled={!changed || save.isPending || !online}
+        className={cn(
+          'mt-4 h-[60px] w-full gap-2 rounded-xl text-base font-normal',
+          active
+            ? 'border-transparent bg-text text-background hover:bg-text/90 disabled:opacity-100'
+            : 'border-border bg-transparent text-text-muted disabled:opacity-55',
+        )}
       >
-        Salvar metas
+        <Save aria-hidden="true" className="size-4" />
+        {label}
       </Button>
     </form>
   );

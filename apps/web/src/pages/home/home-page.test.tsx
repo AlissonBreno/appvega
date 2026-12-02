@@ -385,4 +385,20 @@ describe('Home', () => {
     expect(grips[0]!.getAttribute('aria-expanded')).toBe('true');
     expect(firstRow.scrollLeft).toBe(104);
   });
+
+  it('no desktop, o padding vertical fica no <li> para evitar salto de altura ao mostrar as ações', async () => {
+    serveDays();
+    renderWithSession(`/?d=${DATE}`);
+    await screen.findByText(formatKcalNumber(1108));
+    expandMeal('Almoço');
+
+    const grip = screen.getAllByRole('button', { name: 'Ações de Arroz branco cozido' })[0]!;
+    const row = grip.closest('li')!;
+    const content = row.children[0] as HTMLElement;
+    const actions = row.children[1] as HTMLElement;
+
+    expect(row.className).toContain('py-3');
+    expect(content.className).not.toContain('py-3');
+    expect(actions.className).not.toContain('lg:py-0');
+  });
 });

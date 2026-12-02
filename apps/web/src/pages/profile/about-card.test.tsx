@@ -7,9 +7,12 @@ describe('Sobre', () => {
   it('mostra a versão do web e a fonte da TACO', async () => {
     serveProfile();
     renderWithSession('/perfil');
-    const sobre = await section('Sobre');
+    const sobre = await section('VEGA · Nutrição fácil');
     // A versão vem do package.json do web (1.0.0), injetada como __APP_VERSION__.
-    expect(within(sobre).getByText('App v1.0.0')).toBeTruthy();
+    expect(within(sobre).getByText('v1.0.0')).toBeTruthy();
+    expect(
+      within(sobre).getByText('Auxilia o monitoramento nutricional e não substitui acompanhamento clínico.'),
+    ).toBeTruthy();
     expect(within(sobre).getByText('Fonte: TACO (NEPA/UNICAMP)')).toBeTruthy();
   });
 });

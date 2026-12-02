@@ -10,7 +10,7 @@ describe('Tema', () => {
     renderWithSession('/perfil');
     const tema = await section('Tema');
 
-    fireEvent.click(within(tema).getByRole('radio', { name: 'Escuro' }));
+    fireEvent.click(within(tema).getByRole('switch', { name: 'Modo Escuro' }));
 
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(localStorage.getItem('vega:theme')).toBe('dark');
@@ -24,14 +24,14 @@ describe('Tema', () => {
     });
     renderWithSession('/perfil');
     const tema = await section('Tema');
-    const system = within(tema).getByRole('radio', { name: 'Automático' }) as HTMLInputElement;
-    expect(system.checked).toBe(true);
+    const mode = within(tema).getByRole('switch', { name: 'Modo Escuro' }) as HTMLInputElement;
+    expect(mode.checked).toBe(false);
 
-    fireEvent.click(within(tema).getByRole('radio', { name: 'Escuro' }));
+    fireEvent.click(mode);
 
     expect(await within(tema).findByRole('alert')).toBeTruthy();
     expect(calls.patches).toHaveLength(1);
     expect(localStorage.getItem('vega:theme')).toBe('system');
-    expect(system.checked).toBe(true);
+    expect(mode.checked).toBe(false);
   });
 });

@@ -89,5 +89,6 @@ export const me: Me = {
   heightCm: null,
   activityLevel: null,
   theme: 'system',
+  createdAt: '2026-11-24T15:00:00.000Z',
   latestWeight: null,
 };

@@ -107,6 +107,7 @@ export class MeController {
       heightCm: user.heightCm,
       activityLevel: user.activityLevel,
       theme: user.theme,
+      createdAt: user.createdAt.toISOString(),
       latestWeight: await this.weights.latest(userId),
     });
   }
