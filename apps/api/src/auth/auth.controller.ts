@@ -32,6 +32,9 @@ const clearRefreshCookie = (res: Response) => {
   res.clearCookie(REFRESH_COOKIE, options);
 };
 
+/** `trust proxy` configurado: req.ip é o IP real do cliente. */
+const clientIp = (req: Request) => req.ip ?? req.socket.remoteAddress ?? 'desconhecido';
+
 const refreshCookieFrom = (req: Request): string | undefined => {
   const value = (req.cookies as Record<string, unknown> | undefined)?.[REFRESH_COOKIE];
   return typeof value === 'string' && value !== '' ? value : undefined;
@@ -49,8 +52,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<LoginResponse> {
-    // `trust proxy` configurado: req.ip é o IP real do cliente.
-    const ip = req.ip ?? req.socket.remoteAddress ?? 'desconhecido';
+    const ip = clientIp(req);
     const { accessToken, rawRefresh, user } = await this.auth.login(body.email, body.password, ip);
     res.cookie(REFRESH_COOKIE, rawRefresh, refreshCookieOptions());
     return { accessToken, user };
@@ -89,12 +91,14 @@ export class AuthController {
   async changePassword(
     @Body(new ZodValidationPipe(ChangePasswordBodySchema)) body: ChangePasswordBody,
     @CurrentSession() session: AuthSession,
+    @Req() req: Request,
   ): Promise<void> {
     await this.auth.changePassword(
       session.userId,
       session.familyId,
       body.currentPassword,
       body.newPassword,
+      clientIp(req),
     );
   }
 }

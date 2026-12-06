@@ -65,9 +65,10 @@ describe('sessão: /auth/refresh, /auth/logout e /auth/password', () => {
     return req;
   };
 
-  const changePassword = (accessToken: string | undefined, body: object) => {
+  const changePassword = (accessToken: string | undefined, body: object, ip?: string) => {
     let req = ctx.http.post('/api/v1/auth/password');
     if (accessToken) req = req.set('Authorization', `Bearer ${accessToken}`);
+    if (ip) req = req.set('x-forwarded-for', ip);
     return req.send(body);
   };
 
@@ -426,6 +427,74 @@ describe('sessão: /auth/refresh, /auth/logout e /auth/password', () => {
       ).toBe(0);
       const renewedCookie = renewed.status === 200 ? rtFrom(renewed) : undefined;
       if (renewedCookie) expect((await refresh(renewedCookie)).status).toBe(401);
+    });
+
+    it('5 senhas atuais erradas bloqueiam a 6ª, mesmo com a senha certa', async () => {
+      const session = await login();
+
+      for (let i = 0; i < 5; i++) {
+        const wrong = await changePassword(session.accessToken, {
+          currentPassword: 'senha-errada',
+          newPassword: NEW_PASSWORD,
+        });
+        expect(wrong.status).toBe(400);
+      }
+
+      const blocked = await changePassword(session.accessToken, {
+        currentPassword: PASSWORD,
+        newPassword: NEW_PASSWORD,
+      });
+      expect(blocked.status).toBe(429);
+      expect(ApiErrorSchema.parse(blocked.body).error.code).toBe('TOO_MANY_REQUESTS');
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      expect(user.passwordHash).toBe(passwordHash);
+    });
+
+    it('uma troca bem-sucedida zera o contador do e-mail', async () => {
+      const session = await login();
+      // IPs diferentes para que só o contador do e-mail importe.
+      for (let i = 0; i < 4; i++) {
+        expect(
+          (
+            await changePassword(
+              session.accessToken,
+              { currentPassword: 'senha-errada', newPassword: NEW_PASSWORD },
+              `198.51.100.${i}`,
+            )
+          ).status,
+        ).toBe(400);
+      }
+      expect(
+        (
+          await changePassword(
+            session.accessToken,
+            { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+            '198.51.100.20',
+          )
+        ).status,
+      ).toBe(204);
+
+      const again = await login(NEW_PASSWORD);
+      for (let i = 0; i < 4; i++) {
+        expect(
+          (
+            await changePassword(
+              again.accessToken,
+              { currentPassword: 'ainda-errada', newPassword: 'senha-seguinte-789' },
+              `198.51.100.${i + 30}`,
+            )
+          ).status,
+        ).toBe(400);
+      }
+      expect(
+        (
+          await changePassword(
+            again.accessToken,
+            { currentPassword: NEW_PASSWORD, newPassword: 'senha-seguinte-789' },
+            '198.51.100.40',
+          )
+        ).status,
+      ).toBe(204);
     });
 
     it('exige o token de acesso', async () => {

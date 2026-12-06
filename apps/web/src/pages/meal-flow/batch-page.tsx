@@ -125,6 +125,8 @@ export function Component() {
   // Texto de cada campo enquanto o usuário digita (o lote só guarda gramas válidas).
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<ConfirmError | null>(null);
+  // Erro de rede: o lote pode já existir. Os campos ficam travados até um reenvio com resposta.
+  const [held, setHeld] = useState(false);
   // O `disabled` só chega no próximo render: a ref barra o segundo clique do mesmo instante.
   const sending = useRef(false);
 
@@ -182,6 +184,9 @@ export function Component() {
         onSuccess: () => void navigate(dayHref(date)),
         onError: (cause) => {
           sending.current = false;
+          // Sem resposta, o lote pode já ter sido gravado. Os campos ficam travados para o
+          // reenvio repetir o mesmo corpo no mesmo id, sem trocar as gramas por baixo.
+          setHeld(cause instanceof NetworkError);
           setError(describeError(cause, sent));
         },
       },
@@ -264,12 +269,12 @@ export function Component() {
             error={error?.items[item.key]}
             onChange={(text) => change(item, text)}
             onRemove={() => drop(item)}
-            locked={pending}
+            locked={pending || held}
           />
         ))}
       </ul>
 
-      {pending ? (
+      {pending || held ? (
         <Button
           type="button"
           variant="outline"

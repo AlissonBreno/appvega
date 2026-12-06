@@ -63,6 +63,13 @@ export class MeController {
     @Param('date', new ZodValidationPipe(DateParamSchema)) date: string,
     @Body(new ZodValidationPipe(PutWeightBodySchema)) body: PutWeightBody,
   ): Promise<Weight> {
+    // O formulário recusa dia futuro. Aqui cabe até amanhã (UTC) para cobrir o fuso.
+    const today = new Date().toISOString().slice(0, 10);
+    if (date > addDays(today, 1)) {
+      throw new ApiException('UNPROCESSABLE', 'A data não pode ser no futuro', {
+        date: 'A data não pode ser no futuro',
+      });
+    }
     return WeightSchema.parse(await this.weights.upsert(userId, date, body.weightKg));
   }
 

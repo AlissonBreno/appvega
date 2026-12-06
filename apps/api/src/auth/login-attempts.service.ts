@@ -41,11 +41,16 @@ export class LoginAttemptsService {
 
   /** Remove uma única falha do IP, a registrada em `at` (reserva de um login bem-sucedido). */
   releaseIp(ip: string, at: number): void {
-    const failures = this.byIp.get(ip);
-    const index = failures?.lastIndexOf(at) ?? -1;
-    if (!failures || index < 0) return;
-    failures.splice(index, 1);
-    if (failures.length === 0) this.byIp.delete(ip);
+    this.releaseOne(this.byIp, ip, at);
+  }
+
+  /**
+   * Desfaz a reserva dos dois contadores quando a verificação nem chegou a um resultado
+   * (banco ou hash fora do ar). Uma senha errada continua contando.
+   */
+  release(email: string, ip: string, at: number): void {
+    this.releaseOne(this.byEmail, normalizeEmail(email), at);
+    this.releaseOne(this.byIp, ip, at);
   }
 
   /** Zera o contador do e-mail (login bem-sucedido). O do IP continua. */
@@ -57,6 +62,14 @@ export class LoginAttemptsService {
   clear(): void {
     this.byEmail.clear();
     this.byIp.clear();
+  }
+
+  private releaseOne(map: Map<string, number[]>, key: string, at: number): void {
+    const failures = map.get(key);
+    const index = failures?.lastIndexOf(at) ?? -1;
+    if (!failures || index < 0) return;
+    failures.splice(index, 1);
+    if (failures.length === 0) map.delete(key);
   }
 
   private push(map: Map<string, number[]>, key: string, now: number) {

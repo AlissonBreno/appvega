@@ -142,6 +142,17 @@ describe('/api/v1/me', () => {
       expect((await get('/api/v1/me/weights?from=ontem')).status).toBe(400);
     });
 
+    it('recusa peso mais de um dia à frente do relógio UTC', async () => {
+      expect((await send('put', '/api/v1/me/weights/2026-12-01', { weightKg: 80 })).status).toBe(
+        200,
+      );
+      const future = await send('put', '/api/v1/me/weights/2026-12-02', { weightKg: 80 });
+      expect(future.status).toBe(422);
+      expect(await ctx.prisma.weight.count({ where: { userId: idA, date: day('2026-12-02') } })).toBe(
+        0,
+      );
+    });
+
     it('valida data e faixa do peso', async () => {
       expect((await send('put', '/api/v1/me/weights/2026-02-31', { weightKg: 80 })).status).toBe(400);
       expect((await send('put', '/api/v1/me/weights/2026-11-29', { weightKg: 20 })).status).toBe(400);

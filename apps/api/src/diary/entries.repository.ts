@@ -114,19 +114,29 @@ export class EntriesRepository {
     return this.prisma.entry.findFirst({ where: { id, userId } });
   }
 
-  async updatePortion(id: string, grams: number, portion: Macros): Promise<Entry> {
-    return toEntry(
-      await this.prisma.entry.update({
-        where: { id },
-        data: {
-          grams,
-          kcal: portion.kcal,
-          carbG: portion.carbG,
-          proteinG: portion.proteinG,
-          fatG: portion.fatG,
-        },
-      }),
-    );
+  /**
+   * Atualiza a porção só se o registro ainda for do usuário. `null` quando ele sumiu entre a
+   * leitura e a gravação (o `update` por id sozinho viraria 500).
+   */
+  async updatePortion(
+    userId: string,
+    id: string,
+    grams: number,
+    portion: Macros,
+  ): Promise<Entry | null> {
+    const { count } = await this.prisma.entry.updateMany({
+      where: { id, userId },
+      data: {
+        grams,
+        kcal: portion.kcal,
+        carbG: portion.carbG,
+        proteinG: portion.proteinG,
+        fatG: portion.fatG,
+      },
+    });
+    if (count === 0) return null;
+    const row = await this.findOwned(userId, id);
+    return row ? toEntry(row) : null;
   }
 
   /** Apaga o registro do usuário. Devolve `false` se não existe ou é de outro usuário. */

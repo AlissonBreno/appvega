@@ -32,9 +32,22 @@ export async function clearLocalData(
   client: QueryClient = appQueryClient,
   persister: Persister = appPersister,
 ): Promise<void> {
-  await client.cancelQueries();
-  client.clear();
-  await persister.removeClient();
+  // Cada passo é independente: uma falha no IndexedDB não pode deixar o localStorage intacto.
+  try {
+    await client.cancelQueries();
+  } catch {
+    // a limpeza segue
+  }
+  try {
+    client.clear();
+  } catch {
+    // a limpeza segue
+  }
+  try {
+    await persister.removeClient();
+  } catch {
+    // a limpeza segue
+  }
   removeLocalKeys();
 }
 

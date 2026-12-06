@@ -165,7 +165,14 @@ export class DaysService {
     const row = await this.entries.findOwned(userId, id);
     if (!row) throw entryNotFound();
     const rounded = round1(grams);
-    return this.entries.updatePortion(row.id, rounded, scalePer100(per100Of(row), rounded));
+    const updated = await this.entries.updatePortion(
+      userId,
+      row.id,
+      rounded,
+      scalePer100(per100Of(row), rounded),
+    );
+    if (!updated) throw entryNotFound();
+    return updated;
   }
 
   async deleteEntry(userId: string, id: string): Promise<void> {

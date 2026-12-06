@@ -158,6 +158,10 @@ describe('Lote', () => {
 
     fireEvent.click(confirmButton());
     expect(await screen.findByText('Sem conexão. Tente de novo.')).toBeTruthy();
+    expect(
+      (screen.getByLabelText('Gramas de Arroz branco cozido') as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect(screen.queryByRole('link', { name: 'Adicionar mais alimentos' })).toBeNull();
     expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/lote`);
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).batchId).toBe(BATCH_ID);
 

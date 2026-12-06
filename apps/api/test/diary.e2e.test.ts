@@ -15,6 +15,7 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountService } from '../src/account/account.service.js';
 import { LoginAttemptsService } from '../src/auth/login-attempts.service.js';
+import { EntriesRepository } from '../src/diary/entries.repository.js';
 import { seedTaco } from '../src/catalog/taco/seed.js';
 import { createTestApp } from './support/app.js';
 import { resetDb } from './support/db.js';
@@ -458,6 +459,34 @@ describe('/api/v1/days e /api/v1/entries', () => {
         ...scalePer100(per100, 80),
       });
       expect((await getDay('2026-11-30')).totals).toEqual(scalePer100(per100, 80));
+    });
+
+    it('PATCH devolve 404 se o registro some entre a leitura e a gravação', async () => {
+      const meal = await firstMeal();
+      const batch = await postBatch('2026-11-30', {
+        id: newId(),
+        mealId: meal.id,
+        items: [{ foodId: arroz, grams: 100 }],
+      });
+      const entry = (batch.body as BatchResponse).entries[0]!;
+      const repo = ctx.app.get(EntriesRepository);
+      const find = repo.findOwned.bind(repo);
+      const spy = vi.spyOn(repo, 'findOwned').mockImplementationOnce(async (userId, id) => {
+        const row = await find(userId, id);
+        await ctx.prisma.entry.delete({ where: { id } });
+        return row;
+      });
+
+      try {
+        const res = await ctx.http
+          .patch(`/api/v1/entries/${entry.id}`)
+          .set(auth(tokenA))
+          .send({ grams: 80 });
+        expect(res.status).toBe(404);
+        expect(await ctx.prisma.entry.count({ where: { id: entry.id } })).toBe(0);
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it('PATCH com gramas inválidos: 400', async () => {

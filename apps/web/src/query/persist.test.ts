@@ -107,6 +107,22 @@ describe('cache persistido no IndexedDB', () => {
     expect(await stored()).toBeUndefined();
   });
 
+  it('clearLocalData apaga o localStorage mesmo se o IndexedDB falhar', async () => {
+    localStorage.setItem('vega:batch:2026-11-30:refeicao', '{"items":[]}');
+    localStorage.setItem(LAST_USER_KEY, 'usuario-1');
+    localStorage.setItem('vega:theme', 'dark');
+
+    await clearLocalData(newClient(), {
+      persistClient: () => undefined,
+      restoreClient: () => Promise.resolve(undefined),
+      removeClient: () => Promise.reject(new Error('indexeddb')),
+    });
+
+    expect(localStorage.getItem('vega:batch:2026-11-30:refeicao')).toBeNull();
+    expect(localStorage.getItem(LAST_USER_KEY)).toBeNull();
+    expect(localStorage.getItem('vega:theme')).toBe('dark');
+  });
+
   it('day-marks restaurado do IndexedDB serve offline e recarrega com rede na abertura', async () => {
     const persister = createIdbPersister({ throttleTime: 0 });
     const initial = [{ date: DATE, kcal: 448, goalKcal: 2000 }];

@@ -5,6 +5,7 @@ import { ApiErrorSchema, LoginResponseSchema, newId } from '@vega/domain';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../src/auth/password.js';
 import { LoginAttemptsService } from '../src/auth/login-attempts.service.js';
+import { RefreshTokensRepository } from '../src/auth/refresh-tokens.repository.js';
 import { env } from '../src/config/env.js';
 import { createTestApp } from './support/app.js';
 import { resetDb } from './support/db.js';
@@ -198,6 +199,17 @@ describe('POST /api/v1/auth/login e guarda JWT', () => {
       expect((await login('z@vega.test', WRONG, ip)).status).toBe(429);
     });
 
+    it('5 erros de banco não bloqueiam o login seguinte com a senha certa', async () => {
+      vi.spyOn(ctx.prisma.user, 'findUnique').mockRejectedValue(new Error('banco fora'));
+
+      for (let i = 0; i < 5; i++) {
+        expect((await login(EMAIL, PASSWORD)).status).toBe(500);
+      }
+
+      vi.restoreAllMocks();
+      expect((await login(EMAIL, PASSWORD)).status).toBe(200);
+    });
+
     it('o bloqueio do e-mail cai quando a falha mais antiga sai da janela de 15 min', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       for (let i = 0; i < 5; i++) await login(EMAIL, WRONG);
@@ -218,6 +230,38 @@ describe('POST /api/v1/auth/login e guarda JWT', () => {
 
       expect(attempts.isBlocked(EMAIL, '2.2.2.2')).toBe(false);
       expect(attempts.isBlocked('outro@vega.test', '1.1.1.1')).toBe(true);
+    });
+
+    it('release tira só a reserva daquele instante, nos dois contadores', () => {
+      const attempts = new LoginAttemptsService();
+      const first = attempts.registerFailure(EMAIL, '1.1.1.1');
+      attempts.registerFailure(EMAIL, '1.1.1.1');
+      attempts.release(EMAIL, '1.1.1.1', first);
+
+      expect(attempts.isBlocked(EMAIL, '2.2.2.2')).toBe(false);
+      expect(attempts.isBlocked('outro@vega.test', '1.1.1.1')).toBe(false);
+      attempts.registerFailure(EMAIL, '1.1.1.1');
+      attempts.registerFailure(EMAIL, '1.1.1.1');
+      attempts.registerFailure(EMAIL, '1.1.1.1');
+      attempts.registerFailure(EMAIL, '9.9.9.9');
+      expect(attempts.isBlocked(EMAIL, '9.9.9.9')).toBe(true);
+    });
+
+    it('não emite sessão se a senha mudou antes de gravar o token', async () => {
+      const repo = ctx.app.get(RefreshTokensRepository);
+      const lock = repo.lockUser.bind(repo);
+      vi.spyOn(repo, 'lockUser').mockImplementationOnce(async (id, db) => {
+        await lock(id, db);
+        await db.user.update({
+          where: { id },
+          data: { passwordHash: await hashPassword('senha-trocada-no-meio') },
+        });
+      });
+
+      const res = await login(EMAIL, PASSWORD);
+
+      expect(res.status).toBe(401);
+      expect(await ctx.prisma.refreshToken.count()).toBe(0);
     });
 
     it('normaliza o e-mail', () => {

@@ -51,19 +51,38 @@ export class AuthService {
     // Reserva a tentativa já como falha, sem nenhum await entre a checagem e o registro.
     const reservedAt = this.attempts.registerFailure(email, ip);
 
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    const valid = user
-      ? await verifyPassword(user.passwordHash, password)
-      : await this.verifyDummy(password);
+    try {
+      const user = await this.prisma.user.findUnique({ where: { email } });
+      const valid = user
+        ? await verifyPassword(user.passwordHash, password)
+        : await this.verifyDummy(password);
 
-    if (!user || !valid) {
-      throw new ApiException('UNAUTHORIZED', INVALID_CREDENTIALS_MESSAGE);
+      if (!user || !valid) {
+        throw new ApiException('UNAUTHORIZED', INVALID_CREDENTIALS_MESSAGE);
+      }
+
+      // A senha pode ter sido trocada depois da verificação: a sessão só nasce se o hash
+      // ainda for o mesmo, com o usuário travado. A troca em curso revoga esta família.
+      const session = await this.prisma.$transaction(async (tx) => {
+        await this.refreshTokens.lockUser(user.id, tx);
+        const fresh = await tx.user.findUnique({
+          where: { id: user.id },
+          select: { passwordHash: true },
+        });
+        if (!fresh || fresh.passwordHash !== user.passwordHash) {
+          throw new ApiException('UNAUTHORIZED', INVALID_CREDENTIALS_MESSAGE);
+        }
+        return this.issueSession(user.id, newId(), { db: tx });
+      });
+
+      this.attempts.reset(email);
+      this.attempts.releaseIp(ip, reservedAt);
+      return { ...session, user: await this.me(user.id) };
+    } catch (error) {
+      // Senha errada ou sessão recusada continuam contando. Falha de banco ou de hash, não.
+      if (!(error instanceof ApiException)) this.attempts.release(email, ip, reservedAt);
+      throw error;
     }
-
-    this.attempts.reset(email);
-    this.attempts.releaseIp(ip, reservedAt);
-    const session = await this.issueSession(user.id);
-    return { ...session, user: await this.me(user.id) };
   }
 
   /**
@@ -170,15 +189,32 @@ export class AuthService {
     familyId: string,
     currentPassword: string,
     newPassword: string,
+    ip: string,
   ): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw invalidSession();
 
-    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+    // O mesmo orçamento do login (5 falhas / 15 min, por e-mail e por IP).
+    if (this.attempts.isBlocked(user.email, ip)) {
+      throw new ApiException('TOO_MANY_REQUESTS', 'Muitas tentativas. Tente novamente mais tarde.');
+    }
+    const reservedAt = this.attempts.registerFailure(user.email, ip);
+
+    let valid = false;
+    try {
+      valid = await verifyPassword(user.passwordHash, currentPassword);
+    } catch (error) {
+      this.attempts.release(user.email, ip, reservedAt);
+      throw error;
+    }
+    if (!valid) {
       throw new ApiException('VALIDATION', WRONG_CURRENT_PASSWORD_MESSAGE, {
         currentPassword: WRONG_CURRENT_PASSWORD_MESSAGE,
       });
     }
+
+    this.attempts.reset(user.email);
+    this.attempts.releaseIp(ip, reservedAt);
 
     const passwordHash = await hashPassword(newPassword);
     await this.prisma.$transaction(async (tx) => {
