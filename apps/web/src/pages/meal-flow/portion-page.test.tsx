@@ -12,6 +12,7 @@ const PATH = `/refeicao/${MEAL_ID}/alimento/${FOOD_ID}?d=${DATE}`;
 
 function serve(food: FoodDetail = arrozDetail) {
   server.use(
+    http.get('*/api/v1/days/marks', () => HttpResponse.json([])),
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json({ ...day, date: String(params.date) } satisfies Day),
     ),

@@ -4,6 +4,7 @@ import { parseDecimalBR, round1 } from './decimal.js';
 import { scalePer100 } from './portion.js';
 import { sumMacros } from './totals.js';
 import { macroKcal, DEFAULT_GOALS, goalsMacroWarning, proteinPerKg } from './goals.js';
+import { dayProgress } from './day-progress.js';
 import { foodPlausibilityWarning } from './plausibility.js';
 import { newId } from './ids.js';
 import { DEFAULT_MEALS, MAX_ACTIVE_MEALS } from './meals.js';
@@ -132,5 +133,32 @@ describe('refeições', () => {
       { name: 'Café da tarde', emoji: '🥪' },
       { name: 'Jantar', emoji: '🌙' },
     ]);
+  });
+});
+
+describe('dayProgress', () => {
+  it('sem alimentos devolve none', () => {
+    expect(dayProgress({ kcal: 0, goalKcal: 2000, hasEntries: false })).toBe('none');
+    expect(dayProgress({ kcal: 0, goalKcal: 0, hasEntries: false })).toBe('none');
+    expect(dayProgress({ kcal: 2000, goalKcal: 2000, hasEntries: false })).toBe('none');
+  });
+
+  it('limite de 90% sem depender de ponto flutuante e sem teto', () => {
+    expect(dayProgress({ kcal: 0, goalKcal: 2000, hasEntries: true })).toBe('in_progress');
+    expect(dayProgress({ kcal: 1799.9, goalKcal: 2000, hasEntries: true })).toBe('in_progress');
+    expect(dayProgress({ kcal: 1800, goalKcal: 2000, hasEntries: true })).toBe('on_track');
+    expect(dayProgress({ kcal: 2000, goalKcal: 2000, hasEntries: true })).toBe('on_track');
+    expect(dayProgress({ kcal: 3500, goalKcal: 2000, hasEntries: true })).toBe('on_track');
+
+    // 7 * 0.9 em IEEE 754 é 6.300000000000001; com inteiros (6.3 * 10 >= 7 * 9), 6.3 fica no caminho.
+    expect(dayProgress({ kcal: 6.2, goalKcal: 7, hasEntries: true })).toBe('in_progress');
+    expect(dayProgress({ kcal: 6.3, goalKcal: 7, hasEntries: true })).toBe('on_track');
+    expect(dayProgress({ kcal: 1799, goalKcal: 1999, hasEntries: true })).toBe('in_progress');
+    expect(dayProgress({ kcal: 1799.1, goalKcal: 1999, hasEntries: true })).toBe('on_track');
+  });
+
+  it('meta zero nunca fica no caminho', () => {
+    expect(dayProgress({ kcal: 0, goalKcal: 0, hasEntries: true })).toBe('in_progress');
+    expect(dayProgress({ kcal: 2500, goalKcal: 0, hasEntries: true })).toBe('in_progress');
   });
 });

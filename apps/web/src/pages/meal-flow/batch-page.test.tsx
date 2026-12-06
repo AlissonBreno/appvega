@@ -51,6 +51,7 @@ type Body = { id: string; mealId: string; items: Array<{ foodId: string; grams: 
 function serve(respond: (call: number) => Response | Promise<Response>) {
   const posts: Body[] = [];
   server.use(
+    http.get('*/api/v1/days/marks', () => HttpResponse.json([])),
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json({ ...day, date: String(params.date) } satisfies Day),
     ),

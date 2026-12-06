@@ -1,9 +1,12 @@
-import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import {
   type BatchResponse,
   type CreateBatchBody,
   CreateBatchBodySchema,
   type Day,
+  type DayMark,
+  type DayMarksQuery,
+  DayMarksQuerySchema,
   isoDaySchema,
 } from '@vega/domain';
 import type { Response } from 'express';
@@ -14,6 +17,15 @@ import { DaysService } from './days.service.js';
 @Controller('days')
 export class DaysController {
   constructor(private readonly days: DaysService) {}
+
+  // Declarada antes de `:date` para `marks` não cair na rota do dia.
+  @Get('marks')
+  marks(
+    @CurrentUser() userId: string,
+    @Query(new ZodValidationPipe(DayMarksQuerySchema)) query: DayMarksQuery,
+  ): Promise<DayMark[]> {
+    return this.days.getMarks(userId, query.from, query.to);
+  }
 
   @Get(':date')
   get(

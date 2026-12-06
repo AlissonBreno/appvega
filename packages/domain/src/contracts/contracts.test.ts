@@ -4,6 +4,8 @@ import {
   ChangePasswordBodySchema,
   CreateBatchBodySchema,
   CreateMealBodySchema,
+  DayMarkSchema,
+  DayMarksQuerySchema,
   FoodSearchQuerySchema,
   GoalsQuerySchema,
   LoginBodySchema,
@@ -113,5 +115,21 @@ describe('contratos da API', () => {
     const b = { kcal: 2000, carbG: 250, proteinG: 120, fatG: 60 };
     expect(PostGoalsBodySchema.safeParse(b).success).toBe(false);
     expect(PostGoalsBodySchema.safeParse({ ...b, effectiveFrom: '2026-11-30' }).success).toBe(true);
+  });
+
+  it('DayMarksQuery e DayMark validam datas e valores', () => {
+    expect(DayMarksQuerySchema.safeParse({ from: '2026-11-01', to: '2026-11-30' }).success).toBe(
+      true,
+    );
+    expect(DayMarksQuerySchema.safeParse({ from: '2026-11-01' }).success).toBe(false);
+    expect(DayMarksQuerySchema.safeParse({ from: '2026-02-30', to: '2026-03-01' }).success).toBe(
+      false,
+    );
+    expect(
+      DayMarkSchema.safeParse({ date: '2026-11-30', kcal: 1520.5, goalKcal: 2000 }).success,
+    ).toBe(true);
+    expect(
+      DayMarkSchema.safeParse({ date: '2026-11-30', kcal: -1, goalKcal: 2000 }).success,
+    ).toBe(false);
   });
 });

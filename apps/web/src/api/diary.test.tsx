@@ -1,16 +1,24 @@
 import { onlineManager, useIsRestoring } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { Day } from '@vega/domain';
+import type { Day, DayMark } from '@vega/domain';
 import { clear, get } from 'idb-keyval';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useSaveGoals } from '~/api/me';
 import { queryKeys } from '~/query/keys';
 import { cacheStore, createIdbPersister, PERSIST_KEY } from '~/query/persist';
 import { createQueryClient } from '~/query/query-client';
-import { DATE, day, ENTRY_A, ENTRY_B } from '~/test/fixtures';
+import { DATE, day, ENTRY_A, ENTRY_B, FOOD_ID, MEAL_ID } from '~/test/fixtures';
 import { deferred, persistWrapper, queryWrapper } from '~/test/query';
 import { server } from '~/test/server';
-import { useDay, useDeleteEntry, useUpdateEntry } from './diary';
+import {
+  monthMarksRange,
+  useConfirmBatch,
+  useDay,
+  useDayMarks,
+  useDeleteEntry,
+  useUpdateEntry,
+} from './diary';
 
 const client = createQueryClient();
 afterEach(() => {
@@ -139,5 +147,85 @@ describe('escritas otimistas no dia', () => {
     await waitFor(() => expect(result.current.second.isSuccess).toBe(true));
     await waitFor(() => expect(result.current.day.isFetching).toBe(false));
     expect(entryIds(cachedDay())).toEqual([]);
+  });
+});
+
+describe('marcas do mês (day-marks)', () => {
+  it('monthMarksRange devolve o intervalo estável do dia 1 menos 6 até o último dia mais 6', () => {
+    expect(monthMarksRange('2026-11-01')).toEqual({ from: '2026-10-26', to: '2026-12-06' });
+    expect(monthMarksRange('2026-11-15')).toEqual({ from: '2026-10-26', to: '2026-12-06' });
+    expect(monthMarksRange('2026-11-30')).toEqual({ from: '2026-10-26', to: '2026-12-06' });
+    // Virada de ano e fevereiro (comum e bissexto).
+    expect(monthMarksRange('2026-12-10')).toEqual({ from: '2026-11-25', to: '2027-01-06' });
+    expect(monthMarksRange('2026-01-05')).toEqual({ from: '2025-12-26', to: '2026-02-06' });
+    expect(monthMarksRange('2026-02-14')).toEqual({ from: '2026-01-26', to: '2026-03-06' });
+    expect(monthMarksRange('2024-02-14')).toEqual({ from: '2024-01-26', to: '2024-03-06' });
+  });
+
+  it('confirmar lote, editar, excluir e salvar meta invalidam day-marks', async () => {
+    const { from, to } = monthMarksRange(DATE);
+    let marksCalls = 0;
+    const marks: DayMark[] = [{ date: DATE, kcal: 448, goalKcal: 2000 }];
+    server.use(
+      http.get('*/api/v1/days/marks', () => {
+        marksCalls++;
+        return HttpResponse.json(marks);
+      }),
+      http.get('*/api/v1/days/:date', () => HttpResponse.json(day)),
+      http.post('*/api/v1/days/:date/batches', () =>
+        HttpResponse.json({ batchId: '0193f0a0-0000-7000-8000-000000000401', entries: [] }, { status: 201 }),
+      ),
+      http.patch('*/api/v1/entries/:id', () => HttpResponse.json(day.meals[0]?.entries[0])),
+      http.delete('*/api/v1/entries/:id', () => new HttpResponse(null, { status: 204 })),
+      http.post('*/api/v1/me/goals', () => HttpResponse.json(day.goals)),
+    );
+
+    const { result } = renderHook(
+      () => ({
+        marks: useDayMarks(from, to),
+        confirm: useConfirmBatch(DATE),
+        update: useUpdateEntry(DATE),
+        del: useDeleteEntry(DATE),
+        saveGoals: useSaveGoals(),
+      }),
+      { wrapper: queryWrapper(client) },
+    );
+
+    await waitFor(() => expect(result.current.marks.isSuccess).toBe(true));
+    expect(marksCalls).toBe(1);
+
+    act(() =>
+      result.current.confirm.mutate({
+        id: '0193f0a0-0000-7000-8000-000000000401',
+        mealId: MEAL_ID,
+        items: [
+          {
+            foodId: FOOD_ID,
+            grams: 100,
+            foodName: 'Arroz',
+            foodEmoji: '🍚',
+            per100: { kcal: 128, carbG: 28.1, proteinG: 2.5, fatG: 0.2 },
+          },
+        ],
+      }),
+    );
+    await waitFor(() => expect(marksCalls).toBe(2));
+
+    act(() => result.current.update.mutate({ id: ENTRY_A, grams: 120 }));
+    await waitFor(() => expect(marksCalls).toBe(3));
+
+    act(() => result.current.del.mutate(ENTRY_A));
+    await waitFor(() => expect(marksCalls).toBe(4));
+
+    act(() =>
+      result.current.saveGoals.mutate({
+        effectiveFrom: DATE,
+        kcal: 2200,
+        carbG: 250,
+        proteinG: 120,
+        fatG: 60,
+      }),
+    );
+    await waitFor(() => expect(marksCalls).toBe(5));
   });
 });

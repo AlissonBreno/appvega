@@ -25,6 +25,7 @@ function serve(results: (url: URL) => FoodListItem[] = () => [arroz, own]) {
   const searches: string[] = [];
   const favorites: string[] = [];
   server.use(
+    http.get('*/api/v1/days/marks', () => HttpResponse.json([])),
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json({ ...day, date: String(params.date) } satisfies Day),
     ),

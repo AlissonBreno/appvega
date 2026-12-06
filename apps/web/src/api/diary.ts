@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   queryOptions,
   useIsMutating,
   useMutation,
@@ -7,17 +8,35 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import {
+  addDays,
   scalePer100,
   sumMacros,
   type BatchResponse,
   type CreateBatchBody,
   type Day,
+  type DayMark,
   type Entry,
   type Macros,
 } from '@vega/domain';
-import { queryKeys } from '~/query/keys';
+import { queryKeys, queryPrefixes } from '~/query/keys';
 import { queryClient as appQueryClient, STALE_TIME } from '~/query/query-client';
 import { apiFetch } from './client';
+
+/**
+ * Intervalo estável do mês inteiro, com folga de 6 dias nas pontas: cobre qualquer semana de
+ * 7 dias centrada num dia desse mês (inclusive na virada do mês) e o calendário mensal.
+ */
+export const monthMarksRange = (date: string): { from: string; to: string } => {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const firstDay = `${date.slice(0, 7)}-01`;
+  const lastDate = new Date(Date.UTC(year, month, 0));
+  const lastDay = `${String(lastDate.getUTCFullYear()).padStart(4, '0')}-${String(lastDate.getUTCMonth() + 1).padStart(2, '0')}-${String(lastDate.getUTCDate()).padStart(2, '0')}`;
+  return {
+    from: addDays(firstDay, -6),
+    to: addDays(lastDay, 6),
+  };
+};
 
 export const dayQuery = (date: string) =>
   queryOptions({
@@ -28,6 +47,18 @@ export const dayQuery = (date: string) =>
   });
 
 export const useDay = (date: string) => useQuery(dayQuery(date));
+
+export const dayMarksQuery = (from: string, to: string) =>
+  queryOptions({
+    queryKey: queryKeys.dayMarks(from, to),
+    queryFn: ({ signal }) =>
+      apiFetch<DayMark[]>(`/days/marks?${new URLSearchParams({ from, to })}`, { signal }),
+    staleTime: STALE_TIME.day,
+    refetchOnWindowFocus: true,
+  });
+
+export const useDayMarks = (from: string, to: string) =>
+  useQuery({ ...dayMarksQuery(from, to), placeholderData: keepPreviousData });
 
 /** Só uma refeição do dia (nome e emoji no cabeçalho do fluxo), lida do mesmo cache do dia. */
 export const useDayMeal = (date: string, mealId: string) =>
@@ -81,7 +112,10 @@ function useOptimisticDayMutation<TVars, TData>(
     // Durante o onSettled a própria escrita ainda conta como pendente: 1 = só ela.
     onSettled: () =>
       client.isMutating({ mutationKey: key }) === 1
-        ? client.invalidateQueries({ queryKey: key })
+        ? Promise.all([
+            client.invalidateQueries({ queryKey: key }),
+            client.invalidateQueries({ queryKey: queryPrefixes.dayMarks }),
+          ])
         : undefined,
   });
 }

@@ -41,11 +41,12 @@ export function useSaveGoals() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: PostGoalsBody) => apiFetch<Goals>('/me/goals', { method: 'POST', json: body }),
-    // O dia traz as metas em vigor: os dois são recarregados.
+    // O dia e as marcas de progresso trazem as metas em vigor: tudo é recarregado.
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: queryPrefixes.goals }),
         client.invalidateQueries({ queryKey: queryPrefixes.day }),
+        client.invalidateQueries({ queryKey: queryPrefixes.dayMarks }),
       ]),
   });
 }

@@ -68,6 +68,7 @@ describe('indicação do item ativo sem depender só de cor', () => {
 /** A Home busca o dia (e os vizinhos): qualquer data responde com o dia de exemplo. */
 const serveAnyDay = () =>
   server.use(
+    http.get('*/api/v1/days/marks', () => HttpResponse.json([])),
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json({ ...day, date: String(params.date) }),
     ),

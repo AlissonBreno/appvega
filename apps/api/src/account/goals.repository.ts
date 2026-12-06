@@ -50,6 +50,21 @@ export class GoalsRepository {
     return toGoals(row);
   }
 
+  async listKcalByEffectiveFrom(
+    userId: string,
+  ): Promise<{ effectiveFrom: string; kcal: number }[]> {
+    const rows = await this.prisma.goal.findMany({
+      where: { userId },
+      select: { effectiveFrom: true, kcal: true },
+      orderBy: { effectiveFrom: 'asc' },
+    });
+    if (rows.length === 0) throw new Error(`Usuário ${userId} sem nenhuma meta`);
+    return rows.map((row) => ({
+      effectiveFrom: row.effectiveFrom.toISOString().slice(0, 10),
+      kcal: row.kcal,
+    }));
+  }
+
   async upsert(userId: string, effectiveFrom: string, values: GoalValues): Promise<Goals> {
     const date = toDate(effectiveFrom);
     // Colunas Decimal(6,1): arredonda explicitamente em vez de deixar o banco fazê-lo.

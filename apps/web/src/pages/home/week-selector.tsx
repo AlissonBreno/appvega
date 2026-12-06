@@ -1,21 +1,21 @@
+import type { DayProgress } from '@vega/domain';
 import { Link } from 'react-router';
+import { DAY_PROGRESS_LABEL, DayProgressMark } from '~/components/shared/day-progress-mark';
 import { cn } from '~/lib/utils';
 import { dayHref, longDate, weekDaysAround, weekdayInitial } from './dates';
 
 type WeekSelectorProps = {
   date: string;
-  today: string;
-  /** Verdadeiro quando o dia carregado é hoje e atingiu a meta diária de calorias. */
-  todayGoalMet?: boolean;
+  progressByDay?: Readonly<Record<string, DayProgress>>;
 };
 
 /** Sete pílulas centradas no dia selecionado (três antes e três depois), como no protótipo. */
-export const WeekSelector = ({ date, today, todayGoalMet = false }: WeekSelectorProps) => (
+export const WeekSelector = ({ date, progressByDay }: WeekSelectorProps) => (
   <nav aria-label="Semana">
     <ul className="flex w-full items-center justify-between gap-2 lg:justify-center lg:gap-[60px]">
       {weekDaysAround(date).map((day) => {
         const selected = day === date;
-        const isToday = day === today;
+        const progress: DayProgress = progressByDay?.[day] ?? 'none';
 
         return (
           <li key={day} className="shrink-0">
@@ -28,22 +28,18 @@ export const WeekSelector = ({ date, today, todayGoalMet = false }: WeekSelector
               )}
             >
               {/* O nome acessível começa pelo texto visível ("S 30") e completa com a data
-                  por extenso, só para leitor de tela (WCAG 2.5.3, rótulo no nome). */}
+                  por extenso e o progresso, só para leitor de tela (WCAG 2.5.3, rótulo no nome). */}
               <span className="block text-center text-[11px] leading-[1.1] font-medium">
                 {weekdayInitial(day)}
               </span>
               <strong className="block text-center text-sm leading-[1.1] font-semibold">
                 {day.slice(8)}
               </strong>
-              {isToday && todayGoalMet ? (
-                <span
-                  aria-hidden="true"
-                  className="block text-center text-[11px] leading-[1.1] font-medium"
-                >
-                  ✓
-                </span>
-              ) : null}
-              <span className="sr-only">, {longDate(day)}</span>
+              <DayProgressMark progress={progress} />
+              <span className="sr-only">
+                , {longDate(day)}
+                {progress !== 'none' ? `, ${DAY_PROGRESS_LABEL[progress]}` : null}
+              </span>
             </Link>
           </li>
         );

@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { clear, get } from 'idb-keyval';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useDay } from '~/api/diary';
+import { useDay, useDayMarks } from '~/api/diary';
 import { DATE, day } from '~/test/fixtures';
 import { persistWrapper } from '~/test/query';
 import { server } from '~/test/server';
@@ -105,5 +105,50 @@ describe('cache persistido no IndexedDB', () => {
     // Uma gravação agendada pelo throttle (1 s) não pode reescrever o cache apagado.
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(await stored()).toBeUndefined();
+  });
+
+  it('day-marks restaurado do IndexedDB serve offline e recarrega com rede na abertura', async () => {
+    const persister = createIdbPersister({ throttleTime: 0 });
+    const initial = [{ date: DATE, kcal: 448, goalKcal: 2000 }];
+    server.use(http.get('*/api/v1/days/marks', () => HttpResponse.json(initial)));
+
+    const first = renderHook(() => useDayMarks('2026-10-26', '2026-12-06'), {
+      wrapper: persistWrapper(newClient(), persister),
+    });
+    await waitFor(() => expect(first.result.current.data).toEqual(initial));
+    await waitFor(async () => expect(await stored()).toBeTruthy());
+    first.unmount();
+
+    // Sem rede: usa o IndexedDB sem disparar requisição.
+    let offlineRequests = 0;
+    server.use(
+      http.get('*/api/v1/days/marks', () => {
+        offlineRequests++;
+        return HttpResponse.error();
+      }),
+    );
+    onlineManager.setOnline(false);
+    const offline = renderHook(() => useDayMarks('2026-10-26', '2026-12-06'), {
+      wrapper: persistWrapper(newClient(), persister),
+    });
+    await waitFor(() => expect(offline.result.current.data).toEqual(initial));
+    expect(offlineRequests).toBe(0);
+    offline.unmount();
+
+    // Com rede: onCacheRestored invalida day-marks e busca de novo na abertura.
+    onlineManager.setOnline(true);
+    const updated = [{ date: DATE, kcal: 1850, goalKcal: 2000 }];
+    let onlineRequests = 0;
+    server.use(
+      http.get('*/api/v1/days/marks', () => {
+        onlineRequests++;
+        return HttpResponse.json(updated);
+      }),
+    );
+    const online = renderHook(() => useDayMarks('2026-10-26', '2026-12-06'), {
+      wrapper: persistWrapper(newClient(), persister),
+    });
+    await waitFor(() => expect(online.result.current.data).toEqual(updated));
+    expect(onlineRequests).toBe(1);
   });
 });

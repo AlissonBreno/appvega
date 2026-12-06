@@ -1,8 +1,8 @@
 import { usePrefetchQuery } from '@tanstack/react-query';
-import { addDays, todayLocal } from '@vega/domain';
+import { addDays, dayProgress, todayLocal, type DayProgress } from '@vega/domain';
 import { useState } from 'react';
 import { useOutlet, useSearchParams } from 'react-router';
-import { dayQuery, useDay, useDeleteEntry } from '~/api/diary';
+import { dayQuery, monthMarksRange, useDay, useDayMarks, useDeleteEntry } from '~/api/diary';
 import { ScreenHeader } from '~/components/shared/screen-header';
 import { Button } from '~/components/ui/shadcn/button';
 import { useDesktop } from '~/hooks/use-desktop';
@@ -25,6 +25,8 @@ export function Component() {
   const desktop = useDesktop();
   const covered = flow !== null && !desktop;
   const { data, isPending, isError, refetch } = useDay(date);
+  const marksRange = monthMarksRange(date);
+  const { data: marks } = useDayMarks(marksRange.from, marksRange.to);
   const remove = useDeleteEntry(date);
   const [openMealId, setOpenMealId] = useState<string | null>(null);
   // Ontem e amanhã ficam prontos para a troca de dia.
@@ -32,11 +34,23 @@ export function Component() {
   usePrefetchQuery(dayQuery(addDays(date, 1)));
 
   const meals = data?.meals.filter((meal) => !meal.archived || meal.entries.length > 0) ?? [];
-  const todayGoalMet =
-    date === today &&
-    data !== undefined &&
-    data.goals.kcal > 0 &&
-    data.totals.kcal >= data.goals.kcal;
+  const progressByDay: Record<string, DayProgress> = {};
+  if (marks) {
+    for (const mark of marks) {
+      progressByDay[mark.date] = dayProgress({
+        kcal: mark.kcal,
+        goalKcal: mark.goalKcal,
+        hasEntries: true,
+      });
+    }
+  }
+  if (data) {
+    progressByDay[date] = dayProgress({
+      kcal: data.totals.kcal,
+      goalKcal: data.goals.kcal,
+      hasEntries: data.meals.some((meal) => meal.entries.length > 0),
+    });
+  }
 
   return (
     <>
@@ -45,7 +59,7 @@ export function Component() {
         {/* Compensa o padding do AppShell (p-4 pb-28 / lg:pb-4) e o mb-4 do ScreenHeader:
             fica 32px em cima, 16px nas laterais e 128px embaixo no celular; 150px nas laterais e 32px embaixo no desktop. */}
         <div className="-mx-4 -mt-4 flex flex-col gap-6 px-4 pt-8 pb-4 lg:px-[150px]">
-          <WeekSelector date={date} today={today} todayGoalMet={todayGoalMet} />
+          <WeekSelector date={date} progressByDay={progressByDay} />
           {data ? (
             <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
               <DailyProgress totals={data.totals} goals={data.goals} />

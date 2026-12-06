@@ -26,6 +26,7 @@ const dayWithFrozen: Day = {
 function serve() {
   const patches: unknown[] = [];
   server.use(
+    http.get('*/api/v1/days/marks', () => HttpResponse.json([])),
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json(
         params.date === DATE ? dayWithFrozen : { ...dayWithFrozen, date: String(params.date) },

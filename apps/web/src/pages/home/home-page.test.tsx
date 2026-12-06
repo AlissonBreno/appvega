@@ -1,8 +1,9 @@
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { todayLocal, type Day } from '@vega/domain';
+import { todayLocal, type Day, type DayMark } from '@vega/domain';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { monthMarksRange } from '~/api/diary';
 import { formatKcal, formatKcalNumber } from '~/lib/format';
 import { queryKeys } from '~/query/keys';
 import { createQueryClient } from '~/query/query-client';
@@ -38,9 +39,10 @@ const emptyDay = (date: string): Day => ({
 });
 
 /** Dias vizinhos (pré-carregados) respondem vazios; o dia do teste responde `body`. */
-function serveDays(body: Day = withArchived) {
+function serveDays(body: Day = withArchived, marks: DayMark[] = []) {
   const requested: string[] = [];
   server.use(
+    http.get('*/api/v1/days/marks', () => HttpResponse.json(marks)),
     http.get('*/api/v1/days/:date', ({ params }) => {
       requested.push(String(params.date));
       return HttpResponse.json(params.date === body.date ? body : emptyDay(String(params.date)));
@@ -177,34 +179,119 @@ describe('Home', () => {
     await waitFor(() => expect(router.state.location.search).toBe('?d=2026-12-01'));
   });
 
-  it('o visto no seletor aparece só no dia de hoje quando o kcal atinge a meta', async () => {
-    const today = todayLocal();
-    const metToday: Day = {
-      ...day,
-      date: today,
-      totals: { kcal: 2100, carbG: 250, proteinG: 120, fatG: 60 },
-    };
-    serveDays(metToday);
-    renderWithSession('/');
+  it('mostra ícone verde (≥ 90%) e amarelo (em progresso) na faixa, com rótulo acessível e ícone aria-hidden', async () => {
+    const marks: DayMark[] = [
+      { date: '2026-11-28', kcal: 1800, goalKcal: 2000 }, // 90% -> no caminho (verde)
+      { date: '2026-11-29', kcal: 500, goalKcal: 2000 }, // < 90% -> em progresso (amarelo)
+      { date: '2026-12-01', kcal: 2300, goalKcal: 2000 }, // > 100% -> no caminho (sem teto)
+      { date: '2026-12-02', kcal: 2000, goalKcal: 0 }, // meta zero -> em progresso (nunca verde)
+    ];
+    serveDays(
+      {
+        ...day,
+        date: DATE,
+        totals: { kcal: 1900, carbG: 200, proteinG: 100, fatG: 50 },
+      },
+      marks,
+    );
+    renderWithSession(`/?d=${DATE}`);
 
     const nav = await screen.findByRole('navigation', { name: 'Semana' });
-    await waitFor(() => expect(within(nav).getByText('✓')).toBeTruthy());
-    expect(within(nav).queryByText(/hoje/i)).toBeNull();
+    await waitFor(() =>
+      expect(within(nav).getByRole('link', { name: /28 de novembro, perto da meta/ })).toBeTruthy(),
+    );
+
+    const onTrack28 = within(nav).getByRole('link', { name: /28 de novembro, perto da meta/ });
+    const mark28 = onTrack28.querySelector('[data-day-progress="on_track"]');
+    expect(mark28?.getAttribute('aria-hidden')).toBe('true');
+    expect(mark28?.querySelector('svg')?.getAttribute('class')).toContain('text-primary-text');
+
+    const inProgress29 = within(nav).getByRole('link', { name: /29 de novembro, em progresso/ });
+    const mark29 = inProgress29.querySelector('[data-day-progress="in_progress"]');
+    expect(mark29?.getAttribute('aria-hidden')).toBe('true');
+    expect(mark29?.querySelector('span')?.className).toContain('bg-fat');
+
+    // Dia aberto (30/11) sai do Day em cache (1900 / 2000 -> verde), mesmo sem vir em /days/marks.
+    const open30 = within(nav).getByRole('link', { name: /30 de novembro, perto da meta/ });
+    expect(open30.querySelector('[data-day-progress="on_track"]')).toBeTruthy();
+
+    // Acima de 100% continua verde; meta zero fica amarelo; dia sem alimentos (27/11) não tem ícone.
+    expect(within(nav).getByRole('link', { name: /1 de dezembro, perto da meta/ })).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: /2 de dezembro, em progresso/ })).toBeTruthy();
+
+    const empty27 = within(nav).getByRole('link', { name: /27 de novembro/ });
+    expect(empty27.textContent).not.toMatch(/perto da meta|em progresso/);
+    expect(empty27.querySelector('[data-day-progress]')).toBeNull();
+    expect(within(nav).queryByText('✓')).toBeNull();
   });
 
-  it('o visto não aparece quando hoje ainda está abaixo da meta', async () => {
-    const today = todayLocal();
-    const belowToday: Day = {
+  it('o ícone do dia aberto atualiza na hora ao apagar o último alimento, antes do resumo voltar', async () => {
+    const singleEntryDay: Day = {
       ...day,
-      date: today,
-      totals: { kcal: 1108, carbG: 120, proteinG: 60, fatG: 30 },
+      date: DATE,
+      totals: { kcal: 192, carbG: 42.2, proteinG: 3.8, fatG: 0.3 },
+      meals: [{ ...day.meals[0]!, entries: [day.meals[0]!.entries[0]!] }],
     };
-    serveDays(belowToday);
-    renderWithSession('/');
+    const deleteGate = deferred();
+    server.use(
+      http.get('*/api/v1/days/marks', () =>
+        HttpResponse.json([{ date: DATE, kcal: 192, goalKcal: 2000 }] satisfies DayMark[]),
+      ),
+      http.get('*/api/v1/days/:date', ({ params }) =>
+        HttpResponse.json(params.date === DATE ? singleEntryDay : emptyDay(String(params.date))),
+      ),
+      http.delete('*/api/v1/entries/:id', async () => {
+        await deleteGate.promise;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
 
-    await screen.findByText(formatKcalNumber(1108));
+    renderWithSession(`/?d=${DATE}`);
+    await screen.findByRole('heading', { level: 3, name: /Almoço/ });
     const nav = screen.getByRole('navigation', { name: 'Semana' });
-    expect(within(nav).queryByText('✓')).toBeNull();
+    expect(within(nav).getByRole('link', { name: /30 de novembro, em progresso/ })).toBeTruthy();
+
+    expandMeal('Almoço');
+    fireEvent.click(screen.getByRole('button', { name: /^Excluir Arroz branco cozido/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remover' }));
+
+    // Ainda antes do DELETE responder, o ícone some do dia aberto.
+    await waitFor(() => {
+      const openLink = within(nav).getByRole('link', { current: 'date' });
+      expect(openLink.querySelector('[data-day-progress]')).toBeNull();
+    });
+    await act(async () => deleteGate.resolve());
+  });
+
+  it('trocar de dia dentro do mês não dispara nova busca em /days/marks; trocar de mês pede uma vez', async () => {
+    const marksRequests: Array<{ from: string | null; to: string | null }> = [];
+    server.use(
+      http.get('*/api/v1/days/marks', ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        marksRequests.push({ from: params.get('from'), to: params.get('to') });
+        return HttpResponse.json([]);
+      }),
+      http.get('*/api/v1/days/:date', ({ params }) =>
+        HttpResponse.json(emptyDay(String(params.date))),
+      ),
+    );
+
+    const { router } = renderWithSession('/?d=2026-11-30');
+    await screen.findByRole('navigation', { name: 'Semana' });
+    await waitFor(() => expect(marksRequests).toHaveLength(1));
+    expect(marksRequests[0]).toEqual(monthMarksRange('2026-11-30'));
+
+    // Outro dia no mesmo mês (29/11): mantém a chave da query, sem rede.
+    fireEvent.click(screen.getByRole('link', { name: /29 de novembro/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?d=2026-11-29'));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(marksRequests).toHaveLength(1);
+
+    // Dia em outro mês (01/12): pede o intervalo estável de dezembro uma vez.
+    fireEvent.click(screen.getByRole('link', { name: /1 de dezembro/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?d=2026-12-01'));
+    await waitFor(() => expect(marksRequests).toHaveLength(2));
+    expect(marksRequests[1]).toEqual(monthMarksRange('2026-12-01'));
   });
 
   it('?d=2026-11-29 busca GET /days/2026-11-29 e pré-carrega os vizinhos', async () => {
@@ -317,15 +404,21 @@ describe('Home', () => {
   it('abertura sem internet: mostra os registros do cache e o OfflineBanner', async () => {
     setOnline(false);
     const client = createQueryClient();
+    const { from, to } = monthMarksRange(DATE);
     client.setQueryData(queryKeys.me(), me);
     client.setQueryData(queryKeys.day(DATE), withArchived);
+    client.setQueryData(queryKeys.dayMarks(from, to), [
+      { date: '2026-11-29', kcal: 1900, goalKcal: 2000 },
+    ]);
     renderWithSession(`/?d=${DATE}`, { client });
     server.use(
       http.post('*/api/v1/auth/refresh', () => HttpResponse.error()),
+      http.get('*/api/v1/days/marks', () => HttpResponse.error()),
       http.get('*/api/v1/days/:date', () => HttpResponse.error()),
     );
 
     expect(await screen.findByText(formatKcalNumber(1108))).toBeTruthy();
+    expect(screen.getByRole('link', { name: /29 de novembro, perto da meta/ })).toBeTruthy();
     expandMeal('Almoço');
     expect(screen.getAllByText('Arroz branco cozido').length).toBeGreaterThan(0);
     expect(screen.getByText(/Você está offline/)).toBeTruthy();

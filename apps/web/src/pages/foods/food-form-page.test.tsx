@@ -35,6 +35,7 @@ type Calls = {
 function serve(): Calls {
   const calls: Calls = { posts: [], patches: [], deletes: [] };
   server.use(
+    http.get('*/api/v1/days/marks', () => HttpResponse.json([])),
     http.get('*/api/v1/days/:date', ({ params }) =>
       HttpResponse.json({ ...day, date: String(params.date) } satisfies Day),
     ),

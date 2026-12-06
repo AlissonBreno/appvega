@@ -3,6 +3,7 @@ import {
   type BatchResponse,
   BatchResponseSchema,
   type Day,
+  DayMarksSchema,
   DaySchema,
   type Entry,
   EntrySchema,
@@ -23,7 +24,7 @@ const fixtures = resolve(__dirname, 'fixtures/taco-mini');
 const NOW = '2026-12-01T02:30:00.000Z';
 const ARROZ = 'Arroz, integral, cozido';
 const BANANA = 'Banana, prata, crua';
-const NUMERIC_KEYS = new Set(['kcal', 'carbG', 'proteinG', 'fatG', 'grams', 'position']);
+const NUMERIC_KEYS = new Set(['kcal', 'goalKcal', 'carbG', 'proteinG', 'fatG', 'grams', 'position']);
 
 /** Toda chave numérica do contrato precisa vir como `number` no JSON, nunca como texto. */
 const expectNumbers = (value: unknown, path = '$'): void => {
@@ -112,6 +113,9 @@ describe('/api/v1/days e /api/v1/entries', () => {
   });
 
   it('exige autenticação', async () => {
+    expect((await ctx.http.get('/api/v1/days/marks?from=2026-11-01&to=2026-11-30')).status).toBe(
+      401,
+    );
     expect((await ctx.http.get('/api/v1/days/2026-11-30')).status).toBe(401);
     expect((await ctx.http.post('/api/v1/days/2026-11-30/batches').send({})).status).toBe(401);
     expect((await ctx.http.patch(`/api/v1/entries/${newId()}`).send({ grams: 1 })).status).toBe(
@@ -590,6 +594,145 @@ describe('/api/v1/days e /api/v1/entries', () => {
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('CONFLICT');
       expect(await counts()).toEqual({ batches: 1, entries: 1 });
+    });
+  });
+
+  describe('GET /api/v1/days/marks', () => {
+    const getMarks = async (from: string, to: string, token = tokenA) => {
+      const res = await ctx.http.get('/api/v1/days/marks').query({ from, to }).set(auth(token));
+      expect(res.status).toBe(200);
+      expectNumbers(res.body);
+      return DayMarksSchema.parse(res.body);
+    };
+
+    it('valida datas (400) e rejeita intervalo invertido ou acima de 62 dias (422)', async () => {
+      expect(
+        (await ctx.http.get('/api/v1/days/marks').set(auth(tokenA))).status,
+      ).toBe(400);
+      expect(
+        (
+          await ctx.http
+            .get('/api/v1/days/marks')
+            .query({ from: '2026-02-30', to: '2026-03-01' })
+            .set(auth(tokenA))
+        ).status,
+      ).toBe(400);
+
+      const reversed = await ctx.http
+        .get('/api/v1/days/marks')
+        .query({ from: '2026-11-10', to: '2026-11-09' })
+        .set(auth(tokenA));
+      expect(reversed.status).toBe(422);
+      expect(reversed.body.error.code).toBe('UNPROCESSABLE');
+
+      const tooLong = await ctx.http
+        .get('/api/v1/days/marks')
+        .query({ from: '2026-07-01', to: '2026-09-01' })
+        .set(auth(tokenA));
+      expect(tooLong.status).toBe(422);
+      expect(tooLong.body.error.code).toBe('UNPROCESSABLE');
+
+      // 62 dias inclusivos (julho + agosto) e intervalo de 1 dia são aceitos.
+      expect(await getMarks('2026-07-01', '2026-08-31')).toEqual([]);
+      expect(await getMarks('2026-11-30', '2026-11-30')).toEqual([]);
+    });
+
+    it('agrega kcal só dos dias com alimento, aplica a meta vigente em cada data e isola usuários', async () => {
+      const goal = (effectiveFrom: string, kcal: number) =>
+        ctx.prisma.goal.create({
+          data: {
+            id: newId(),
+            userId: idA,
+            effectiveFrom: new Date(`${effectiveFrom}T00:00:00.000Z`),
+            kcal,
+            carbG: 100,
+            proteinG: 100,
+            fatG: 50,
+            source: 'manual',
+          },
+        });
+      // Meta inicial de createUserWithDefaults é 2026-11-30 (2000 kcal).
+      await goal('2026-11-10', 1800);
+      await goal('2026-11-20', 2500);
+
+      const zeroFood = await ctx.http
+        .post('/api/v1/foods')
+        .set(auth(tokenA))
+        .send({ name: 'Café puro', emoji: '☕', kcal: 0, carbG: 0, proteinG: 0, fatG: 0 });
+      expect(zeroFood.status).toBe(201);
+
+      const [m0, m1] = await meals();
+      // Dia antes de todas as metas -> usa a mais antiga (1800).
+      expect(
+        (
+          await postBatch('2026-11-05', {
+            id: newId(),
+            mealId: m0!.id,
+            items: [{ foodId: arroz, grams: 100 }],
+          })
+        ).status,
+      ).toBe(201);
+      // Dia com duas refeições e alimento 0 kcal + alimento normal (usa meta de 11-10: 1800).
+      expect(
+        (
+          await postBatch('2026-11-19', {
+            id: newId(),
+            mealId: m0!.id,
+            items: [{ foodId: arroz, grams: 150 }],
+          })
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await postBatch('2026-11-19', {
+            id: newId(),
+            mealId: m1!.id,
+            items: [{ foodId: banana, grams: 100 }],
+          })
+        ).status,
+      ).toBe(201);
+      // Dia só com alimento 0 kcal ainda aparece com kcal 0 (usa meta de 11-20: 2500).
+      expect(
+        (
+          await postBatch('2026-11-20', {
+            id: newId(),
+            mealId: m0!.id,
+            items: [{ foodId: zeroFood.body.id, grams: 200 }],
+          })
+        ).status,
+      ).toBe(201);
+      // Dia fora do intervalo não aparece.
+      expect(
+        (
+          await postBatch('2026-12-01', {
+            id: newId(),
+            mealId: m0!.id,
+            items: [{ foodId: arroz, grams: 100 }],
+          })
+        ).status,
+      ).toBe(201);
+
+      const arrozPer100 = { kcal: 124, carbG: 25.8, proteinG: 2.6, fatG: 1 };
+      const bananaRow = await ctx.prisma.food.findUniqueOrThrow({ where: { id: banana } });
+      const expectedNov19 = sumMacros([
+        scalePer100(arrozPer100, 150),
+        {
+          kcal: bananaRow.kcal.toNumber(),
+          carbG: bananaRow.carbG.toNumber(),
+          proteinG: bananaRow.proteinG.toNumber(),
+          fatG: bananaRow.fatG.toNumber(),
+        },
+      ]).kcal;
+
+      const marksA = await getMarks('2026-11-01', '2026-11-30', tokenA);
+      expect(marksA).toEqual([
+        { date: '2026-11-05', kcal: 124, goalKcal: 1800 },
+        { date: '2026-11-19', kcal: expectedNov19, goalKcal: 1800 },
+        { date: '2026-11-20', kcal: 0, goalKcal: 2500 },
+      ]);
+
+      // B não vê os registros de A.
+      expect(await getMarks('2026-11-01', '2026-11-30', tokenB)).toEqual([]);
     });
   });
 });

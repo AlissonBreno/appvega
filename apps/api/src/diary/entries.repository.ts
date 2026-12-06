@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type Entry, EntrySchema, type Macros } from '@vega/domain';
+import { type Entry, EntrySchema, type Macros, round1 } from '@vega/domain';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Db } from './meals.repository.js';
@@ -55,6 +55,26 @@ export class EntriesRepository {
       orderBy: ORDER,
     });
     return rows.map(toEntry);
+  }
+
+  async sumKcalByDay(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<{ date: string; kcal: number }[]> {
+    const rows = await this.prisma.entry.groupBy({
+      by: ['date'],
+      where: {
+        userId,
+        date: { gte: toDate(from), lte: toDate(to) },
+      },
+      _sum: { kcal: true },
+      orderBy: { date: 'asc' },
+    });
+    return rows.map((row) => ({
+      date: row.date.toISOString().slice(0, 10),
+      kcal: round1(row._sum.kcal?.toNumber() ?? 0),
+    }));
   }
 
   async listByBatch(batchId: string, db: Db = this.prisma): Promise<Entry[]> {

@@ -44,3 +44,19 @@ export type BatchResponse = z.infer<typeof BatchResponseSchema>;
 
 export const PatchEntryBodySchema = z.object({ grams: gramsSchema });
 export type PatchEntryBody = z.infer<typeof PatchEntryBodySchema>;
+
+export const MAX_DAY_MARKS_DAYS = 62;
+
+export const DayMarksQuerySchema = z.object({
+  from: isoDaySchema,
+  to: isoDaySchema,
+});
+export type DayMarksQuery = z.infer<typeof DayMarksQuerySchema>;
+
+export const DayMarkSchema = z.object({
+  date: isoDaySchema,
+  kcal: z.number().min(0),
+  goalKcal: z.number().int().min(0),
+});
+export type DayMark = z.infer<typeof DayMarkSchema>;
+export const DayMarksSchema = z.array(DayMarkSchema);

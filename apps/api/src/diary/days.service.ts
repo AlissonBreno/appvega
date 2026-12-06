@@ -3,8 +3,11 @@ import {
   type BatchResponse,
   type CreateBatchBody,
   type Day,
+  type DayMark,
+  daysBetween,
   type Entry,
   type Macros,
+  MAX_DAY_MARKS_DAYS,
   newId,
   round1,
   scalePer100,
@@ -40,6 +43,36 @@ export class DaysService {
     private readonly foods: FoodsRepository,
     private readonly goals: GoalsRepository,
   ) {}
+
+  async getMarks(userId: string, from: string, to: string): Promise<DayMark[]> {
+    if (from > to) {
+      throw new ApiException('UNPROCESSABLE', 'Data inicial deve ser anterior ou igual à final', {
+        from: 'Deve ser anterior ou igual à data final',
+      });
+    }
+    if (daysBetween(from, to) + 1 > MAX_DAY_MARKS_DAYS) {
+      throw new ApiException('UNPROCESSABLE', `Intervalo máximo é de ${MAX_DAY_MARKS_DAYS} dias`, {
+        to: `Intervalo excede ${MAX_DAY_MARKS_DAYS} dias`,
+      });
+    }
+
+    const [totals, goals] = await Promise.all([
+      this.entries.sumKcalByDay(userId, from, to),
+      this.goals.listKcalByEffectiveFrom(userId),
+    ]);
+
+    let goalIndex = 0;
+    return totals.map((row) => {
+      while (goalIndex + 1 < goals.length && goals[goalIndex + 1]!.effectiveFrom <= row.date) {
+        goalIndex++;
+      }
+      return {
+        date: row.date,
+        kcal: row.kcal,
+        goalKcal: goals[goalIndex]!.kcal,
+      };
+    });
+  }
 
   /** O dia (`YYYY-MM-DD`) vem sempre do cliente; nunca é derivado do relógio do servidor. */
   async getDay(userId: string, date: string): Promise<Day> {

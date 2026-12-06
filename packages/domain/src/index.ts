@@ -4,6 +4,7 @@ export * from './decimal.js';
 export * from './portion.js';
 export * from './totals.js';
 export * from './goals.js';
+export * from './day-progress.js';
 export * from './plausibility.js';
 export * from './meals.js';
 export * from './emoji/normalize.js';

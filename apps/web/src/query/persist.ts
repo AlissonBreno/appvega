@@ -57,5 +57,9 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
  * com throttle; sem isto, recarregar logo depois de confirmar um lote mostraria o dia sem ele até
  * o `staleTime` vencer. Sem rede, a busca fica pausada e o dia restaurado continua na tela.
  */
-export const onCacheRestored = (client: QueryClient): Promise<void> =>
-  client.invalidateQueries({ queryKey: queryPrefixes.day, refetchType: 'none' });
+export const onCacheRestored = async (client: QueryClient): Promise<void> => {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: queryPrefixes.day, refetchType: 'none' }),
+    client.invalidateQueries({ queryKey: queryPrefixes.dayMarks, refetchType: 'none' }),
+  ]);
+};
