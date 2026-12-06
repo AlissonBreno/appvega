@@ -96,7 +96,7 @@ export function ProfileForm({ me }: { me: Me }) {
   });
 
   return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+    <form noValidate className="flex w-full min-w-0 flex-col gap-4" onSubmit={(event) => void submit(event)}>
       <Field
         label="Nome"
         type="text"
@@ -107,7 +107,7 @@ export function ProfileForm({ me }: { me: Me }) {
       <p className="text-sm text-text-muted">
         Os campos abaixo são opcionais. Eles vão servir para calcular as metas numa próxima versão.
       </p>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <SelectField label="Sexo" options={SEX_OPTIONS} {...register('sex')} />
         <Field
           label="Data de nascimento"

@@ -36,10 +36,10 @@ export const ProfileOverlay = ({ title, subtitle, children }: ProfileOverlayProp
 
   return (
     <FlowContainer desktop={desktop} headingId={headingId} onClose={close}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
         <header
           className={cn(
-            'shrink-0 border-b border-border bg-surface px-4 py-4',
+            'shrink-0 min-w-0 border-b border-border bg-surface px-4 py-4',
             !desktop && 'pt-[max(1rem,env(safe-area-inset-top))]',
           )}
         >
@@ -65,7 +65,7 @@ export const ProfileOverlay = ({ title, subtitle, children }: ProfileOverlayProp
         </header>
         <div
           className={cn(
-            'min-h-0 flex-1 overflow-y-auto overscroll-contain p-4',
+            'min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-4',
             !desktop && 'pb-[max(1rem,env(safe-area-inset-bottom))]',
           )}
         >

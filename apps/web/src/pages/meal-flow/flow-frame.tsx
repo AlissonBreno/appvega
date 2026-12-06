@@ -40,7 +40,7 @@ const FullScreenPanel = ({ onClose, headingId, children }: FullScreenPanelProps)
   return (
     <section
       aria-labelledby={headingId}
-      className="fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-background"
+      className="fixed inset-0 z-50 flex h-dvh w-full min-w-0 max-w-full flex-col overflow-hidden bg-background"
     >
       {children}
     </section>

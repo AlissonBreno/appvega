@@ -21,7 +21,7 @@ export function Field({ label, error, hint, className, ...input }: FieldProps) {
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
@@ -53,11 +53,11 @@ type SelectFieldProps = Omit<ComponentProps<'select'>, 'id'> & {
 export function SelectField({ label, options, ...select }: SelectFieldProps) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
       <select
         id={id}
-        className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-base text-text outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 md:text-sm dark:bg-input/30"
+        className="h-11 w-full min-w-0 max-w-full rounded-lg border border-input bg-transparent px-3 text-base text-text outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 md:text-sm dark:bg-input/30"
         {...select}
       >
         {options.map(([value, text]) => (

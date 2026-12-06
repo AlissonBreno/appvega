@@ -127,6 +127,43 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
+
+  /*
+   * O app rola em `#conteudo`, não no documento. No iPhone, focar um input
+   * faz o Safari rolar o documento mesmo assim e aumentar esse deslocamento
+   * a cada campo. A casca tem só `100dvh` e sobe; o que aparece por baixo é
+   * este fundo, com a barra de abas (`position: fixed`) parada em cima.
+   */
+  html.shell-locked,
+  html.shell-locked body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  html.shell-locked body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+  }
+
+  /*
+   * No iPhone, input[type=date] tem largura mínima intrínseca (o texto
+   * "13 de set. de 1999" mais o editor interno). min-width: 0 no Tailwind
+   * não vence essa mínima do WebKit. Sem isto, o campo estica a coluna flex
+   * além da tela e a modal corta a borda direita de todos os campos.
+   */
+  input[type='date'] {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+    -webkit-min-logical-width: 0;
+    appearance: none;
+  }
+
+  input[type='date']::-webkit-datetime-edit {
+    min-width: 0;
+    overflow: hidden;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

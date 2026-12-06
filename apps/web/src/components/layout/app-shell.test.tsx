@@ -17,6 +17,11 @@ function renderShell(path = '/') {
 }
 
 describe('AppShell', () => {
+  it('trava o documento para o foco de um campo não deslocar a página', () => {
+    renderShell();
+    expect(document.documentElement.classList.contains('shell-locked')).toBe(true);
+  });
+
   it('em 375 px renderiza a barra de abas com Início e Perfil', () => {
     setViewportWidth(375);
     renderShell();

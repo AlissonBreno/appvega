@@ -48,8 +48,8 @@ export function WeightForm() {
   });
 
   return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
-      <div className="grid grid-cols-2 gap-4">
+    <form noValidate className="flex w-full min-w-0 flex-col gap-4" onSubmit={(event) => void submit(event)}>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Data" type="date" max={today} error={errors.date?.message} {...register('date')} />
         <Field
           label="Peso (kg)"
