@@ -225,7 +225,7 @@ sudo dpkg-reconfigure -plow unattended-upgrades    # responda "Yes"
 
 ### 6.1 Deploy automático desligado até estar pronto
 
-Antes de mexer em qualquer coisa, no serviço web atual (e na API, quando criada), confira o *Auto Deploy* e **desligue-o**. Ele só volta a ser ligado (se o dono quiser) depois do primeiro deploy conferido. Não há deploy pela CI na v1.
+Antes de mexer em qualquer coisa, no serviço web atual (e na API, quando criada), confira o *Auto Deploy* e **desligue-o**. Na v1 ele permanece desligado: cada publicação é um *Deploy* manual neste painel. Religar o Auto Deploy, o GitHub Actions e o Renovate fica para a v2 (decisão do dono em 2026-12-05). Não há deploy pela CI na v1.
 
 ### 6.2 Ordem: banco → API → web
 
