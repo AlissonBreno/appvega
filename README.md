@@ -8,7 +8,8 @@ Monorepo pnpm da v1 do VEGA.
 - `apps/web`: aplicação web React (a criar)
 - `packages/domain`: regras de domínio compartilhadas (a criar)
 - `packages/config`: configurações compartilhadas de TypeScript, ESLint e Prettier
-- `deprecated/`: protótipo antigo (ignorado pelo git; preservado na tag `prototipo-v0`)
+
+O protótipo antigo não faz parte deste repositório. Ele permanece só na tag `prototipo-v0`.
 
 ## Comandos
 
