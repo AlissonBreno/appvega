@@ -1,0 +1,22 @@
+import { z } from 'zod';
+
+export const ApiErrorCodeSchema = z.enum([
+  'NOT_FOUND',
+  'CONFLICT',
+  'UNPROCESSABLE',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'TOO_MANY_REQUESTS',
+  'VALIDATION',
+  'INTERNAL',
+]);
+export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
+
+export const ApiErrorSchema = z.object({
+  error: z.object({
+    code: ApiErrorCodeSchema,
+    message: z.string(),
+    fields: z.record(z.string(), z.string()).optional(),
+  }),
+});
+export type ApiError = z.infer<typeof ApiErrorSchema>;

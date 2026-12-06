@@ -1,7 +1,24 @@
+# Contexto de build na raiz (apps/api/Dockerfile e apps/web/Dockerfile).
+# Nada de segredos, dependências, builds locais ou pastas fora do git.
+**/.env
+**/.env.*
+!**/.env.example
 .git
-docs
-app/node_modules
-app/android
-app/ios
+.github
+.cursor
+.superpowers
+.DS_Store
+**/.DS_Store
 **/node_modules
 **/dist
+**/coverage
+**/playwright-report
+**/test-results
+**/*.log
+**/*.tsbuildinfo
+backups
+deprecated
+docs
+e2e
+.claude
+infra

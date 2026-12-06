@@ -1,0 +1,5 @@
+{
+  "extends": "@vega/config/tsconfig.base.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["src", "vitest.config.ts", "eslint.config.js"]
+}

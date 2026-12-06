@@ -1,0 +1,178 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+/* Figtree só com o subconjunto latino, servida pelo próprio app (CSP font-src 'self'). */
+@import '@fontsource/figtree/latin-300.css';
+@import '@fontsource/figtree/latin-400.css';
+@import '@fontsource/figtree/latin-500.css';
+@import '@fontsource/figtree/latin-600.css';
+@import '@fontsource/figtree/latin-700.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Tokens do Vega. Nenhum hex fica dentro de componente: tudo passa por estas variáveis.
+ * - Vega: surface (card), surface-nested (dentro do card), text, text-muted, border,
+ *   primary/secondary/tertiary/danger e as cores dos macros.
+ * - shadcn (base-nova): background, foreground, card, popover, muted, accent, destructive,
+ *   input, ring e os *-foreground, apontando para os tokens do Vega.
+ * Contraste (WCAG AA 4,5:1): texto sobre as cores de destaque é escuro.
+ */
+:root {
+  --radius: 0.75rem;
+
+  --primary: #10b37d;
+  --secondary: #38bdf8;
+  --tertiary: #6366f1;
+  --danger: #ff5878;
+  --carb: #6366f1;
+  --protein: #10b37d;
+  --fat: #f2c614;
+  --on-accent: #020617;
+  /*
+   * Derivados para texto e indicadores (as cores da marca acima ficam intactas):
+   * no tema claro, #10b37d e #ff5878 não atingem 4,5:1 sobre fundos claros.
+   * Conferidos pelo src/styles/contrast.test.ts.
+   */
+  --primary-text: #046c4e;
+  --danger-text: #a3123a;
+  --focus-ring: #047857;
+
+  --background: #f5f5f5;
+  --surface: #ffffff;
+  --surface-nested: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --border: #e2e8f0;
+  --control-border: #64748b;
+
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary-foreground: var(--on-accent);
+  --secondary-foreground: var(--on-accent);
+  --muted: var(--surface-nested);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--surface-nested);
+  --accent-foreground: var(--text);
+  --destructive: var(--danger);
+  --input: var(--control-border);
+  --ring: var(--focus-ring);
+
+  color-scheme: light;
+}
+
+.dark {
+  --background: #020617;
+  --surface: #0f172a;
+  --surface-nested: #1e293b;
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+  --border: #1e293b;
+  --control-border: #7c8aa0;
+  --primary-text: #10b37d;
+  --danger-text: #ffa3b4;
+  --focus-ring: #10b37d;
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-nested: var(--surface-nested);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-tertiary: var(--tertiary);
+  --color-danger: var(--danger);
+  --color-primary-text: var(--primary-text);
+  --color-danger-text: var(--danger-text);
+  --color-carb: var(--carb);
+  --color-protein: var(--protein);
+  --color-fat: var(--fat);
+
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  /*
+   * O app rola em `#conteudo`, não no documento. No iPhone, focar um input
+   * faz o Safari rolar o documento mesmo assim e aumentar esse deslocamento
+   * a cada campo. A casca tem só `100dvh` e sobe; o que aparece por baixo é
+   * este fundo, com a barra de abas (`position: fixed`) parada em cima.
+   */
+  html.shell-locked,
+  html.shell-locked body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  html.shell-locked body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+  }
+
+  /*
+   * No iPhone, input[type=date] tem largura mínima intrínseca (o texto
+   * "13 de set. de 1999" mais o editor interno). min-width: 0 no Tailwind
+   * não vence essa mínima do WebKit. Sem isto, o campo estica a coluna flex
+   * além da tela e a modal corta a borda direita de todos os campos.
+   */
+  input[type='date'] {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+    -webkit-min-logical-width: 0;
+    appearance: none;
+  }
+
+  input[type='date']::-webkit-datetime-edit {
+    min-width: 0;
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

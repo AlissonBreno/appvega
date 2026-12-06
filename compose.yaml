@@ -1,7 +1,68 @@
+# Uso local apenas. Em produção (Easypanel) cada serviço é separado; veja o spec (D16).
+#   Só o banco (para o `pnpm dev`):     docker compose up -d postgres          (pnpm db:up)
+#   Tudo em Docker, igual à produção:   docker compose --profile app up --build (pnpm stack)
+# As variáveis vêm do .env da raiz (não versionado; veja .env.example).
+# Obrigatórias: POSTGRES_PASSWORD e VEGA_APP_PASSWORD (hex/alfanumérica: entra no DATABASE_URL).
+# Os scripts de infra/postgres/init/ só rodam com o volume vazio. Se o init falhar, ou para
+# recriar o banco: docker compose down -v
+# O Postgres publica 127.0.0.1:5432 para o `pnpm dev`, também no `pnpm stack` (em produção não).
+# O web publica 8080 em todas as interfaces, para o celular na mesma rede. O Postgres continua
+# só neste Mac.
+name: vega
+
 services:
-  web:
+  postgres:
+    image: postgres:17.12
+    restart: unless-stopped
+    environment:
+      # Superusuário só para administração. O POSTGRES_DB fica no padrão (o nome do usuário):
+      # o banco `vega` é criado pelo init, com dono `vega_app`.
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      VEGA_APP_PASSWORD: ${VEGA_APP_PASSWORD:?defina VEGA_APP_PASSWORD no .env (senha do usuário vega_app da API)}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - vega-postgres:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    profiles: ["app"]
     build:
       context: .
-      dockerfile: web/Dockerfile
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://vega_app:${VEGA_APP_PASSWORD}@postgres:5432/vega?schema=public
+      JWT_SECRET: ${JWT_SECRET:-}
+      TRUST_PROXY_HOPS: "1"
+      COOKIE_SECURE: "false" # http://localhost. Em produção fica o padrão (true).
+      APP_ORIGIN: http://localhost:${WEB_PORT:-8080}
+      # Lista do .env (localhost e o IP do Wi-Fi). Vazia = só o APP_ORIGIN.
+      APP_ORIGINS: ${APP_ORIGINS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Sem "ports": como em produção, a API só é acessível pela rede interna (pelo web).
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:3000
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  vega-postgres:
