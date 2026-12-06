@@ -10,3 +10,5 @@ Os valores já vêm normalizados na origem: `NA` e `*` viram vazio, `Tr` vira 0.
 
 Os arquivos usam quebra de linha CRLF e `categories.csv` não termina com quebra de linha;
 `.gitattributes` (`data/taco/*.csv -text`) impede que o git normalize esses bytes.
+
+`emoji.csv` não vem dessa origem. O resolvedor em `packages/domain/src/emoji` escolhe o emoji, e o arquivo versionado é o que o seed grava no banco. `taco:emoji` só acrescenta alimento sem linha. A planilha foi recriada em 2026-12-05 (`89b12b6`): 593 alimentos e 82 emojis.
