@@ -40,6 +40,7 @@ describe('.env.example (valores do pnpm dev)', () => {
     // Login pelo proxy do Vite: http (cookie sem Secure) e Origin igual à URL do Vite.
     expect(env.COOKIE_SECURE).toBe(false);
     expect(env.APP_ORIGIN).toBe('http://localhost:5173');
+    expect(env.APP_ORIGINS).toEqual(['http://localhost:5173']);
     expect(env.TRUST_PROXY_HOPS).toBe(0);
   });
 
@@ -47,6 +48,26 @@ describe('.env.example (valores do pnpm dev)', () => {
     const env = parseEnv(filledExample());
 
     expect(resolve(repoRoot, 'apps/api', env.TACO_DATA_DIR)).toBe(resolve(repoRoot, 'data/taco'));
+  });
+
+  it('APP_ORIGINS soma a origem principal e os endereços extras', () => {
+    const env = parseEnv({
+      ...filledExample(),
+      APP_ORIGIN: 'http://localhost:8080',
+      APP_ORIGINS: 'http://192.168.0.2:8080, http://192.168.0.7:8080/',
+    });
+
+    expect(env.APP_ORIGINS).toEqual([
+      'http://localhost:8080',
+      'http://192.168.0.2:8080',
+      'http://192.168.0.7:8080',
+    ]);
+  });
+
+  it('APP_ORIGINS inválida falha a configuração', () => {
+    expect(() =>
+      parseEnv({ ...filledExample(), APP_ORIGINS: 'nao-e-url' }),
+    ).toThrow(/APP_ORIGINS/);
   });
 
   it('o proxy do Vite aponta para a PORT da API', () => {

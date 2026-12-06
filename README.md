@@ -61,6 +61,35 @@ sem `--` (o pnpm repassaria o `--` para a CLI). Sem `--password-stdin`, a senha 
 terminal. Para ler de um script sem deixar a senha no histórico, use `read -s -r SENHA` e
 `<<< "$SENHA"`.
 
+### No navegador e no celular
+
+Os dois usam a stack Docker (`pnpm stack`), com a mesma conta criada pelo `user:create`.
+
+- Neste computador, abra http://localhost:8080.
+- No celular, na mesma rede Wi-Fi, abra `http://<ip-deste-computador>:8080`. Dá para instalar o PWA a partir dessa página.
+
+O `pnpm dev` atende o navegador deste computador em http://localhost:5173. A porta 5173 não fica publicada na rede.
+
+Antes de subir a stack, grave no `.env` o endereço que o celular vai usar. O refresh e o logout só aceitam as origens dessa lista:
+
+```sh
+ipconfig getifaddr en0   # no Mac, en0 é o Wi-Fi
+```
+
+```sh
+APP_ORIGINS=http://localhost:8080,http://192.168.0.2:8080
+```
+
+Troque `192.168.0.2` pelo IP que o comando mostrou. Separe as URLs por vírgula. `http://localhost:8080` precisa continuar na lista para o navegador deste computador.
+
+A API lê `APP_ORIGINS` na subida. Se a stack já estiver no ar, recrie o container dela depois de editar o `.env`:
+
+```sh
+docker compose --profile app up -d --no-deps --force-recreate api
+```
+
+O Postgres continua só em `127.0.0.1:5432`. Se o celular não abrir a página, o firewall do macOS pode estar barrando o Docker: permita conexões de entrada para ele.
+
 Notas do modo dev:
 
 - Rodar o `user:create` com o `pnpm dev` ligado recompila o `dist` da API e pode reiniciá-la uma vez.

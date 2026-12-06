@@ -6,6 +6,8 @@
 # Os scripts de infra/postgres/init/ só rodam com o volume vazio. Se o init falhar, ou para
 # recriar o banco: docker compose down -v
 # O Postgres publica 127.0.0.1:5432 para o `pnpm dev`, também no `pnpm stack` (em produção não).
+# O web publica 8080 em todas as interfaces, para o celular na mesma rede. O Postgres continua
+# só neste Mac.
 name: vega
 
 services:
@@ -41,6 +43,8 @@ services:
       TRUST_PROXY_HOPS: "1"
       COOKIE_SECURE: "false" # http://localhost. Em produção fica o padrão (true).
       APP_ORIGIN: http://localhost:${WEB_PORT:-8080}
+      # Lista do .env (localhost e o IP do Wi-Fi). Vazia = só o APP_ORIGIN.
+      APP_ORIGINS: ${APP_ORIGINS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,7 +59,7 @@ services:
     environment:
       API_UPSTREAM: api:3000
     ports:
-      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+      - "${WEB_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
