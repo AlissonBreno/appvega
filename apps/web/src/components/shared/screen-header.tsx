@@ -17,7 +17,7 @@ export type HeaderIcon = keyof typeof GLYPHS;
 type ScreenHeaderProps = {
   icon: HeaderIcon;
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
   /** `wide` alinha o conteúdo ao corpo largo (`lg:px-[150px]`, como a Home); `narrow` segue `max-w-2xl`. */
   align?: 'narrow' | 'wide';
 };
@@ -53,7 +53,11 @@ export const ScreenHeader = ({ icon, title, subtitle, align = 'narrow' }: Screen
     >
       <Glyph name={icon} />
       <h1 className="text-text text-xl leading-6 font-bold">{title}</h1>
-      <p className="text-text-muted col-span-2 text-sm leading-[21px]">{subtitle}</p>
+      {typeof subtitle === 'string' ? (
+        <p className="text-text-muted col-span-2 text-sm leading-[21px]">{subtitle}</p>
+      ) : (
+        <div className="col-span-2">{subtitle}</div>
+      )}
     </div>
   </header>
 );

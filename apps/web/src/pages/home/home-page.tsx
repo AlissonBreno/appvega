@@ -8,8 +8,9 @@ import { Button } from '~/components/ui/shadcn/button';
 import { useDesktop } from '~/hooks/use-desktop';
 import { useOnline } from '~/hooks/use-online';
 import { DailyProgress } from './daily-progress';
-import { isIsoDay, longDate } from './dates';
+import { isIsoDay } from './dates';
 import { MealCard } from './meal-card';
+import { DateCalendarTrigger } from './month-calendar';
 import { WeekSelector } from './week-selector';
 
 export function Component() {
@@ -44,18 +45,28 @@ export function Component() {
       });
     }
   }
-  if (data) {
-    progressByDay[date] = dayProgress({
-      kcal: data.totals.kcal,
-      goalKcal: data.goals.kcal,
-      hasEntries: data.meals.some((meal) => meal.entries.length > 0),
-    });
+  const openDayProgress: DayProgress | undefined = data
+    ? dayProgress({
+        kcal: data.totals.kcal,
+        goalKcal: data.goals.kcal,
+        hasEntries: data.meals.some((meal) => meal.entries.length > 0),
+      })
+    : undefined;
+  if (openDayProgress !== undefined) {
+    progressByDay[date] = openDayProgress;
   }
 
   return (
     <>
       <div inert={covered}>
-        <ScreenHeader icon="heart-rate" title="VEGA" subtitle={longDate(date)} align="wide" />
+        <ScreenHeader
+          icon="heart-rate"
+          title="VEGA"
+          subtitle={
+            <DateCalendarTrigger date={date} today={today} openDayProgress={openDayProgress} />
+          }
+          align="wide"
+        />
         {/* Compensa o padding do AppShell (p-4 pb-28 / lg:pb-4) e o mb-4 do ScreenHeader:
             fica 32px em cima, 16px nas laterais e 128px embaixo no celular; 150px nas laterais e 32px embaixo no desktop. */}
         <div className="-mx-4 -mt-4 flex flex-col gap-6 px-4 pt-8 pb-4 lg:px-[150px]">

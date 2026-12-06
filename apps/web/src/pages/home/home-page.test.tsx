@@ -10,6 +10,7 @@ import { createQueryClient } from '~/query/query-client';
 import { DATE, day, ENTRY_A, MEAL_ID, me } from '~/test/fixtures';
 import { deferred } from '~/test/query';
 import { renderWithSession } from '~/test/render-with-session';
+import { setViewportWidth } from '~/test/setup';
 import { server } from '~/test/server';
 
 const ARCHIVED_ID = '0193f0a0-0000-7000-8000-000000000002';
@@ -493,5 +494,215 @@ describe('Home', () => {
     expect(row.className).toContain('py-3');
     expect(content.className).not.toContain('py-3');
     expect(actions.className).not.toContain('lg:py-0');
+  });
+});
+
+describe('Calendário mensal', () => {
+  const TRIGGER = 'Segunda-feira, 30 de novembro, abrir calendário';
+
+  /** Responde marcas por mês (chave `from`) e registra cada requisição a `/days/marks`. */
+  const serveMarks = (byFrom: Record<string, DayMark[]>, body?: Day) => {
+    const marksRequests: Array<{ from: string | null; to: string | null }> = [];
+    server.use(
+      http.get('*/api/v1/days/marks', ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const from = params.get('from');
+        marksRequests.push({ from, to: params.get('to') });
+        return HttpResponse.json(byFrom[from ?? ''] ?? []);
+      }),
+      http.get('*/api/v1/days/:date', ({ params }) =>
+        HttpResponse.json(
+          body && params.date === body.date ? body : emptyDay(String(params.date)),
+        ),
+      ),
+    );
+    return marksRequests;
+  };
+
+  const novemberMarks: DayMark[] = [
+    { date: '2026-11-15', kcal: 1800, goalKcal: 2000 },
+    { date: '2026-11-20', kcal: 500, goalKcal: 2000 },
+  ];
+
+  const openCalendar = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: TRIGGER }));
+    return await screen.findByRole('dialog');
+  };
+
+  it('no celular abre um sheet inferior com as marcas em cache, sem nova requisição', async () => {
+    const marksRequests = serveMarks(
+      {
+        [monthMarksRange('2026-11-30').from]: [
+          ...novemberMarks,
+          { date: '2026-11-28', kcal: 1800, goalKcal: 2000 },
+        ],
+      },
+      {
+        ...day,
+        date: '2026-11-30',
+        totals: { kcal: 1900, carbG: 200, proteinG: 100, fatG: 50 },
+      },
+    );
+    renderWithSession('/?d=2026-11-30');
+    await waitFor(() => expect(marksRequests).toHaveLength(1));
+    await screen.findByText(formatKcalNumber(1900));
+    // Marcas já chegaram (visíveis na faixa semanal) antes de abrir o calendário.
+    await screen.findByRole('link', { name: /28 de novembro, perto da meta/ });
+
+    const calendar = await openCalendar();
+    expect(document.querySelector('[data-slot="sheet-content"][data-side="bottom"]')).toBeTruthy();
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
+    expect(within(calendar).getByText('Novembro de 2026')).toBeTruthy();
+    expect(within(calendar).getByText('Perto da meta')).toBeTruthy();
+    expect(within(calendar).getByText('Em progresso')).toBeTruthy();
+
+    const selected = calendar.querySelector('[aria-current="date"]');
+    expect(selected?.textContent).toContain('30');
+
+    const day15 = within(calendar).getByRole('button', { name: /15 de novembro, perto da meta/ });
+    const mark15 = day15.querySelector('[data-day-progress="on_track"]');
+    expect(mark15?.getAttribute('aria-hidden')).toBe('true');
+    const day20 = within(calendar).getByRole('button', { name: /20 de novembro, em progresso/ });
+    const mark20 = day20.querySelector('[data-day-progress="in_progress"]');
+    expect(mark20?.getAttribute('aria-hidden')).toBe('true');
+
+    // Dia aberto vem do Day em cache, mesmo sem constar em /days/marks.
+    expect(
+      within(calendar).getByRole('button', { name: /30 de novembro, perto da meta/ }),
+    ).toBeTruthy();
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(marksRequests).toHaveLength(1);
+  });
+
+  it('no desktop abre um diálogo', async () => {
+    setViewportWidth(1280);
+    serveMarks({});
+    renderWithSession('/?d=2026-11-30');
+    const calendar = await openCalendar();
+
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeTruthy();
+    expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull();
+    expect(within(calendar).getByText('Novembro de 2026')).toBeTruthy();
+  });
+
+  it('navega entre meses e busca as marcas de cada mês uma vez', async () => {
+    const marksRequests = serveMarks({
+      [monthMarksRange('2026-12-01').from]: [{ date: '2026-12-10', kcal: 1900, goalKcal: 2000 }],
+    });
+    renderWithSession('/?d=2026-11-30');
+    await waitFor(() => expect(marksRequests).toHaveLength(1));
+    const calendar = await openCalendar();
+
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Próximo mês' }));
+    expect(await within(calendar).findByText('Dezembro de 2026')).toBeTruthy();
+    await waitFor(() => expect(marksRequests).toHaveLength(2));
+    expect(marksRequests[1]).toEqual(monthMarksRange('2026-12-01'));
+    expect(
+      await within(calendar).findByRole('button', { name: /10 de dezembro, perto da meta/ }),
+    ).toBeTruthy();
+
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Mês anterior' }));
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Mês anterior' }));
+    expect(await within(calendar).findByText('Outubro de 2026')).toBeTruthy();
+    await waitFor(() =>
+      expect(marksRequests.at(-1)).toEqual(monthMarksRange('2026-10-01')),
+    );
+    // Passar por novembro de novo foi cache hit: só nov, dez e out foram buscados.
+    expect(marksRequests).toHaveLength(3);
+  });
+
+  it('fechar com "Fechar" desmonta o calendário e reabrir volta ao mês do dia selecionado', async () => {
+    serveMarks({});
+    renderWithSession('/?d=2026-11-30');
+    const calendar = await openCalendar();
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Próximo mês' }));
+    expect(await within(calendar).findByText('Dezembro de 2026')).toBeTruthy();
+
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('Dezembro de 2026')).toBeNull();
+
+    const reopened = await openCalendar();
+    expect(within(reopened).getByText('Novembro de 2026')).toBeTruthy();
+    expect(within(reopened).queryByText('Dezembro de 2026')).toBeNull();
+  });
+
+  it('selecionar um dia fecha o calendário e navega para ?d=', async () => {
+    serveMarks({});
+    const { router } = renderWithSession('/?d=2026-11-30');
+    const calendar = await openCalendar();
+
+    fireEvent.click(within(calendar).getByRole('button', { name: /15 de novembro/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?d=2026-11-15'));
+    await waitFor(() => expect(screen.queryByText('Novembro de 2026')).toBeNull());
+  });
+
+  it('o atalho "Hoje" só aparece fora do dia/mês de hoje e navega para hoje', async () => {
+    serveMarks({});
+    const first = renderWithSession('/?d=2026-11-30');
+    const calendar = await openCalendar();
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Hoje' }));
+    await waitFor(() => expect(first.router.state.location.search).toBe(`?d=${todayLocal()}`));
+    await waitFor(() => expect(screen.queryByText('Novembro de 2026')).toBeNull());
+    first.unmount();
+
+    renderWithSession('/');
+    const trigger = await screen.findByRole('button', { name: /abrir calendário/ });
+    fireEvent.click(trigger);
+    const todayCalendar = await screen.findByRole('dialog');
+    expect(within(todayCalendar).queryByRole('button', { name: 'Hoje' })).toBeNull();
+    fireEvent.click(within(todayCalendar).getByRole('button', { name: 'Próximo mês' }));
+    expect(await within(todayCalendar).findByRole('button', { name: 'Hoje' })).toBeTruthy();
+  });
+
+  it('offline, mostra as marcas em cache e permite selecionar outro dia', async () => {
+    setOnline(false);
+    const client = createQueryClient();
+    const { from, to } = monthMarksRange('2026-11-30');
+    client.setQueryData(queryKeys.me(), me);
+    client.setQueryData(queryKeys.day('2026-11-30'), { ...withArchived, date: '2026-11-30' });
+    client.setQueryData(queryKeys.dayMarks(from, to), novemberMarks);
+    const { router } = renderWithSession('/?d=2026-11-30', { client });
+    server.use(
+      http.post('*/api/v1/auth/refresh', () => HttpResponse.error()),
+      http.get('*/api/v1/days/marks', () => HttpResponse.error()),
+      http.get('*/api/v1/days/:date', () => HttpResponse.error()),
+    );
+
+    const calendar = await openCalendar();
+    expect(
+      within(calendar).getByRole('button', { name: /15 de novembro, perto da meta/ }),
+    ).toBeTruthy();
+    expect(within(calendar).queryByRole('alert')).toBeNull();
+
+    fireEvent.click(within(calendar).getByRole('button', { name: /20 de novembro/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?d=2026-11-20'));
+    await waitFor(() => expect(screen.queryByText('Novembro de 2026')).toBeNull());
+    client.clear();
+  });
+
+  it('offline, navegar para mês sem cache ainda permite selecionar um dia e fechar sem alerta', async () => {
+    setOnline(false);
+    const client = createQueryClient();
+    client.setQueryData(queryKeys.me(), me);
+    client.setQueryData(queryKeys.day('2026-11-30'), { ...withArchived, date: '2026-11-30' });
+    const { router } = renderWithSession('/?d=2026-11-30', { client });
+    server.use(
+      http.post('*/api/v1/auth/refresh', () => HttpResponse.error()),
+      http.get('*/api/v1/days/marks', () => HttpResponse.error()),
+      http.get('*/api/v1/days/:date', () => HttpResponse.error()),
+    );
+
+    const calendar = await openCalendar();
+    fireEvent.click(within(calendar).getByRole('button', { name: 'Próximo mês' }));
+    expect(await within(calendar).findByText('Dezembro de 2026')).toBeTruthy();
+    expect(within(calendar).queryByRole('alert')).toBeNull();
+
+    fireEvent.click(within(calendar).getByRole('button', { name: /10 de dezembro/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?d=2026-12-10'));
+    await waitFor(() => expect(screen.queryByText('Dezembro de 2026')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+    client.clear();
   });
 });
