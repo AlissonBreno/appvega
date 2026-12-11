@@ -166,6 +166,21 @@
   }
 }
 
+/* O botão "Preencher com IA" enche da esquerda para a direita enquanto a busca corre. */
+@keyframes nutrient-lookup-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
+.nutrient-lookup-fill {
+  transform-origin: left center;
+  animation: nutrient-lookup-fill 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

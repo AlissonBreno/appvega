@@ -82,7 +82,7 @@ export function Component() {
   const today = todayLocal();
   const { data: me } = useMe();
   const { data: goals } = useGoals(today);
-  // `/perfil/refeicoes`, `/perfil/dados` e `/perfil/senha` abrem sobre esta tela. No celular ela fica inerte.
+  // `/perfil/refeicoes`, `/perfil/dados`, `/perfil/habilidades` e `/perfil/senha` abrem sobre esta tela. No celular ela fica inerte.
   const overlay = useOutlet();
   const desktop = useDesktop();
   const covered = overlay !== null && !desktop;

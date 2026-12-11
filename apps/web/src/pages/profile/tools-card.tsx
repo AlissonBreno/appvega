@@ -1,4 +1,4 @@
-import { ChevronRight, KeyRound, UserRound, Utensils, type LucideIcon } from 'lucide-react';
+import { ChevronRight, KeyRound, Sparkles, UserRound, Utensils, type LucideIcon } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { ThemeField } from './theme-field';
@@ -54,6 +54,12 @@ export const ToolsCard = () => {
           icon={UserRound}
           title="Dados pessoais"
           caption="Nome, peso e medidas"
+        />
+        <ToolLink
+          to="/perfil/habilidades"
+          icon={Sparkles}
+          title="Habilidades"
+          caption="Pesquisas e usos"
         />
       </div>
       <div className="border-t border-border pt-4">

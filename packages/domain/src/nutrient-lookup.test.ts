@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_EMOJI } from './emoji/resolve.js';
 import {
   acceptNutrientLookup,
+  lookupQuotaCaption,
   NUTRIENT_LOOKUP_DAILY_LIMIT,
   NutrientLookupBodySchema,
   saoPauloDayRange,
@@ -83,5 +84,20 @@ describe('acceptNutrientLookup', () => {
     if (!accepted.ok) return;
     expect(accepted.value.emoji).toBe(DEFAULT_EMOJI);
     expect(NUTRIENT_LOOKUP_DAILY_LIMIT).toBe(10);
+  });
+});
+
+describe('lookupQuotaCaption', () => {
+  it('formata a cota e as horas até o dia seguinte', () => {
+    const now = new Date('2026-12-11T15:00:00.000Z'); // 12:00 em São Paulo
+    const { end } = saoPauloDayRange(now);
+    expect(lookupQuotaCaption({ used: 3, limit: 10, resetsAt: end.toISOString() }, now)).toBe('3 de 10');
+    expect(lookupQuotaCaption({ used: 10, limit: 10, resetsAt: end.toISOString() }, now)).toBe(
+      '10 de 10 (em 12 h)',
+    );
+    const almost = new Date(end.getTime() - 20 * 60 * 1000);
+    expect(lookupQuotaCaption({ used: 10, limit: 10, resetsAt: end.toISOString() }, almost)).toBe(
+      '10 de 10 (em menos de 1 h)',
+    );
   });
 });

@@ -5,6 +5,22 @@ import { resolveEmoji } from './emoji/resolve.js';
 
 export const NUTRIENT_LOOKUP_DAILY_LIMIT = 10;
 
+export const NutrientLookupQuotaSchema = z.object({
+  used: z.number().int().min(0),
+  limit: z.literal(NUTRIENT_LOOKUP_DAILY_LIMIT),
+  resetsAt: z.iso.datetime(),
+});
+export type NutrientLookupQuota = z.infer<typeof NutrientLookupQuotaSchema>;
+
+export const lookupQuotaCaption = (quota: NutrientLookupQuota, now: Date): string => {
+  const base = `${quota.used} de ${quota.limit}`;
+  if (quota.used < quota.limit) return base;
+  const ms = new Date(quota.resetsAt).getTime() - now.getTime();
+  if (ms < 60 * 60 * 1000) return `${base} (em menos de 1 h)`;
+  const hours = Math.ceil(ms / (60 * 60 * 1000));
+  return `${base} (em ${hours} h)`;
+};
+
 export const NUTRIENT_KEYS = [
   'calcium',
   'iron',

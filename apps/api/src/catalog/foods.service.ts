@@ -3,6 +3,7 @@ import {
   type FoodDetail,
   type FoodListItem,
   type FoodSearchQuery,
+  type NutrientLookupQuota as LookupQuota,
   type NutrientLookupResponse,
   normalizeText,
   round1,
@@ -33,12 +34,16 @@ export class FoodsService {
   constructor(
     private readonly foods: FoodsRepository,
     private readonly favorites: FavoritesRepository,
-    private readonly quota: NutrientLookupQuota,
+    private readonly lookupQuota: NutrientLookupQuota,
   ) {}
+
+  quota(userId: string): Promise<LookupQuota> {
+    return this.lookupQuota.usage(userId);
+  }
 
   async lookup(userId: string, name: string): Promise<NutrientLookupResponse> {
     if (!env.GEMINI_API_KEY) throw new ApiException('INTERNAL', 'Não foi possível pesquisar agora. Tente de novo.');
-    const slot = await this.quota.reserve(userId);
+    const slot = await this.lookupQuota.reserve(userId);
     if (slot === 'limit') {
       throw new ApiException(
         'TOO_MANY_REQUESTS',

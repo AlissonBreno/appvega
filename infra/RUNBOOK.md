@@ -62,7 +62,7 @@ Mudou uma variável? **Save** e depois **Deploy**: o container só lê variávei
 | ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `DATABASE_URL`     | `postgresql://vega_app:<senha-vega_app>@<projeto>_postgres:5432/vega?schema=public` | com o `vega_app` (§3), nunca com o `postgres`                                     |
 | `JWT_SECRET`       | saída de `openssl rand -base64 48`                                                  | mínimo 32 caracteres; a API não sobe com menos                                    |
-| `GEMINI_API_KEY`   | chave da Gemini Developer API (só no servidor)                                      | ausente: a pesquisa de nutrientes responde 500 e não consome a cota diária        |
+| `GEMINI_API_KEY`   | chave da Gemini Developer API (só no servidor)                                      | plano pago, modelo `gemini-3.5-flash-lite` com Google Search. Ausente: a pesquisa responde 500 e não consome a cota diária |
 | `COOKIE_SECURE`    | `true`                                                                             | o cookie de refresh só vai por HTTPS                                              |
 | `PORT`             | `3000`                                                                             | **obrigatória** (o Easypanel injeta `PORT=80`)                                    |
 | `APP_ORIGIN`       | `https://www.oappvega.com.br`                                                      | obrigatória em produção; o `Origin` do refresh/logout precisa ser exatamente este |

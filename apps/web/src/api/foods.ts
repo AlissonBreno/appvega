@@ -11,6 +11,7 @@ import {
   type EmojiSuggestion,
   type FoodDetail,
   type FoodListItem,
+  type NutrientLookupQuota,
   type NutrientLookupResponse,
   type UpsertFoodBody,
 } from '@vega/domain';
@@ -151,6 +152,13 @@ export function useDeleteFood() {
     },
   });
 }
+
+export const useNutrientLookupQuota = (enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.nutrientLookupQuota(),
+    queryFn: ({ signal }) => apiFetch<NutrientLookupQuota>('/foods/nutrient-lookup-quota', { signal }),
+    enabled,
+  });
 
 export const useLookupNutrients = () => {
   return useMutation({

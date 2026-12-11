@@ -10,6 +10,13 @@ const OWN_ID = '0193f0a0-0000-7000-8000-000000000102';
 const NEW_ID = '0193f0a0-0000-7000-8000-000000000103';
 const STORAGE_KEY = `vega:batch:${DATE}:${MEAL_ID}`;
 
+const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+
+const quotaBody = (used: number, resetsAt = hoursFromNow(12)) => ({ used, limit: 10, resetsAt });
+
+const limitPhrase = (caption: string) =>
+  `Você atingiu o limite de pesquisas de hoje. ${caption}. Dá para preencher os campos à mão.`;
+
 const bolo: FoodDetail = {
   id: OWN_ID,
   name: 'Bolo da vó',
@@ -51,6 +58,7 @@ function serve(): Calls {
       }),
     ),
     http.get('*/api/v1/foods', () => HttpResponse.json([])),
+    http.get('*/api/v1/foods/nutrient-lookup-quota', () => HttpResponse.json(quotaBody(0))),
     http.get('*/api/v1/foods/emoji-suggestion', ({ request }) => {
       const name = new URL(request.url).searchParams.get('name') ?? '';
       return HttpResponse.json({ emoji: /banana/i.test(name) ? '🍌' : '🍽️' });
@@ -313,10 +321,10 @@ describe('Alimento próprio', () => {
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
   });
 
-  it('Preencher nutrientes copia a resposta para os campos e o botão não repete', async () => {
+  it('Preencher com IA copia a resposta para os campos e o botão não repete', async () => {
     const calls = serve();
     renderWithSession('/alimentos/novo');
-    const fill = await screen.findByRole('button', { name: 'Preencher nutrientes' });
+    const fill = await screen.findByRole('button', { name: 'Preencher com IA' });
     expect((fill as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Pão francês' } });
@@ -329,10 +337,166 @@ describe('Alimento próprio', () => {
     expect(screen.getByLabelText('Ferro (mg)')).toHaveProperty('value', '');
     expect((screen.getByLabelText('Emoji') as HTMLInputElement).value).toBe('🍞');
     expect(calls.lookups).toEqual([{ name: 'Pão francês' }]);
-    expect((screen.getByRole('button', { name: 'Preencher nutrientes' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Preenchido com IA' }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Outro nome' } });
-    expect((screen.getByRole('button', { name: 'Preencher nutrientes' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Preenchido com IA' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('sem tabela desativa Preencher com IA até o nome mudar', async () => {
+    serve();
+    server.use(
+      http.post('*/api/v1/foods/nutrient-lookup', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'NOT_FOUND',
+              message: 'Não encontrei uma tabela nutricional para esse nome.',
+            },
+          },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderWithSession('/alimentos/novo');
+    const fill = await screen.findByRole('button', { name: 'Preencher com IA' });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'xyz' } });
+    fireEvent.click(fill);
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Não encontrei uma tabela nutricional para esse nome.',
+    );
+    expect(field('Calorias (kcal)').value).toBe('');
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'xyz2' } });
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'xyz' } });
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('no limite Preencher com IA nasce desativado e o nome não libera', async () => {
+    serve();
+    server.use(
+      http.get('*/api/v1/foods/nutrient-lookup-quota', () => HttpResponse.json(quotaBody(10))),
+    );
+    renderWithSession('/alimentos/novo');
+    const fill = await screen.findByRole('button', { name: 'Preencher com IA' });
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      limitPhrase('10 de 10 (em 12 h)'),
+    );
+    expect((fill as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Pão francês' } });
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('falha ao ler a cota não trava Preencher com IA', async () => {
+    serve();
+    let reads = 0;
+    server.use(
+      http.get('*/api/v1/foods/nutrient-lookup-quota', () => {
+        reads += 1;
+        return HttpResponse.json({ error: { code: 'INTERNAL', message: 'falhou' } }, { status: 500 });
+      }),
+    );
+    renderWithSession('/alimentos/novo');
+    const fill = await screen.findByRole('button', { name: 'Preencher com IA' });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'banana' } });
+
+    await waitFor(() => expect(reads).toBe(3), { timeout: 6000 });
+    expect((fill as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/limite de pesquisas/)).toBeNull();
+  }, 10_000);
+
+  it('um 429 relê a cota e trava Preencher com IA', async () => {
+    let used = 0;
+    serve();
+    server.use(
+      http.get('*/api/v1/foods/nutrient-lookup-quota', () => HttpResponse.json(quotaBody(used))),
+      http.post('*/api/v1/foods/nutrient-lookup', () => {
+        used = 10;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'TOO_MANY_REQUESTS',
+              message: 'Você atingiu o limite de pesquisas de hoje. Dá para preencher os campos à mão.',
+            },
+          },
+          { status: 429 },
+        );
+      }),
+    );
+    renderWithSession('/alimentos/novo');
+    const fill = await screen.findByRole('button', { name: 'Preencher com IA' });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Pão francês' } });
+    fireEvent.click(fill);
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveProperty('textContent', limitPhrase('10 de 10 (em 12 h)')),
+    );
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Outro nome' } });
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('sem tabela e com cota sobrando, mudar o nome libera o botão', async () => {
+    serve();
+    server.use(
+      http.get('*/api/v1/foods/nutrient-lookup-quota', () => HttpResponse.json(quotaBody(2))),
+      http.post('*/api/v1/foods/nutrient-lookup', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'NOT_FOUND',
+              message: 'Não encontrei uma tabela nutricional para esse nome.',
+            },
+          },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderWithSession('/alimentos/novo');
+    const fill = await screen.findByRole('button', { name: 'Preencher com IA' });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'xyz' } });
+    expect((fill as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(fill);
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Não encontrei uma tabela nutricional para esse nome.',
+    );
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'xyz2' } });
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('falha da pesquisa mantém Preencher com IA disponível', async () => {
+    serve();
+    server.use(
+      http.post('*/api/v1/foods/nutrient-lookup', () =>
+        HttpResponse.json(
+          { error: { code: 'INTERNAL', message: 'Não foi possível pesquisar agora. Tente de novo.' } },
+          { status: 500 },
+        ),
+      ),
+    );
+    renderWithSession('/alimentos/novo');
+    const fill = await screen.findByRole('button', { name: 'Preencher com IA' });
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'banana' } });
+    fireEvent.click(fill);
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Não foi possível pesquisar agora. Tente de novo.',
+    );
+    expect((screen.getByRole('button', { name: 'Preencher com IA' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('editar carrega os valores do alimento e envia PATCH', async () => {
@@ -341,7 +505,7 @@ describe('Alimento próprio', () => {
     await screen.findByRole('heading', { level: 1, name: 'Editar alimento' });
     // O título já aparece enquanto o alimento carrega; o formulário vem com os dados.
     await screen.findByLabelText('Nome');
-    expect(screen.queryByRole('button', { name: 'Preencher nutrientes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Preencher com IA' })).toBeNull();
 
     expect(field('Nome').value).toBe('Bolo da vó');
     expect(field('Emoji').value).toBe('🍰');

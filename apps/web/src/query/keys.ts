@@ -9,6 +9,7 @@ export const queryKeys = {
   foods: (q: string, favorites: boolean) => ['foods', q, favorites] as const,
   food: (id: string) => ['food', id] as const,
   emoji: (name: string) => ['emoji', name] as const,
+  nutrientLookupQuota: () => ['nutrient-lookup-quota'] as const,
 };
 
 /** Prefixos para invalidar todas as variações de um recurso. */

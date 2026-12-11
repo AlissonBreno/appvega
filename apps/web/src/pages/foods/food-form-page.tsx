@@ -1,12 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   DEFAULT_EMOJI,
   foodPlausibilityWarning,
+  lookupQuotaCaption,
   parseDecimalBR,
   UpsertFoodBodySchema,
   type FoodDetail,
   type UpsertFoodBody,
 } from '@vega/domain';
+import { ChevronDown, Sparkles } from 'lucide-react';
 import { use, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useForm, useWatch, type Path, type UseFormRegister } from 'react-hook-form';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -17,13 +20,16 @@ import {
   useDeleteFood,
   useFood,
   useLookupNutrients,
+  useNutrientLookupQuota,
   useUpdateFood,
 } from '~/api/foods';
+import { queryKeys } from '~/query/keys';
 import { Button, buttonVariants } from '~/components/ui/shadcn/button';
 import { Input } from '~/components/ui/shadcn/input';
 import { Label } from '~/components/ui/shadcn/label';
 import { useOnline } from '~/hooks/use-online';
 import { formatGrams, formatKcal } from '~/lib/format';
+import { cn } from '~/lib/utils';
 import { FlowContext, useFlow, type Flow } from '~/pages/meal-flow/flow-context';
 import { FlowScreen } from '~/pages/meal-flow/flow-frame';
 import { EmojiField, isSingleEmoji, useEmojiSuggestionOnBlur } from './emoji-field';
@@ -159,14 +165,15 @@ type DecimalFieldProps = {
   label: string;
   register: UseFormRegister<FormValues>;
   error?: string;
+  className?: string;
 };
 
 /** Campo numérico com vírgula (pt-BR), erro no próprio campo. */
-function DecimalField({ name, label, register, error }: DecimalFieldProps) {
+function DecimalField({ name, label, register, error, className }: DecimalFieldProps) {
   const id = useId();
   const errorId = `${id}-error`;
   return (
-    <div className="flex flex-col gap-2">
+    <div className={cn('flex flex-col gap-2', className)}>
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
@@ -296,11 +303,16 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
   const update = useUpdateFood();
   const mutation = food ? update : create;
   const online = useOnline();
+  const queryClient = useQueryClient();
   const lookup = useLookupNutrients();
+  const quota = useNutrientLookupQuota(!food);
+  const atLimit = quota.data != null && quota.data.used >= quota.data.limit;
+  const resetsAt = atLimit ? quota.data?.resetsAt : undefined;
   const emojiId = useId();
   // Um emoji escolhido pelo usuário (ou o do alimento em edição) nunca é trocado pela sugestão.
   const [emojiPicked, setEmojiPicked] = useState(Boolean(food));
   const [filled, setFilled] = useState(false);
+  const [missedName, setMissedName] = useState<string | null>(null);
   const [initial] = useState(() => defaultValues(food, initialName));
   const [microsOpen, setMicrosOpen] = useState(() =>
     NUTRIENTS.some(([key]) => initial.nutrients[key] !== ''),
@@ -362,6 +374,16 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
     },
   );
 
+  useEffect(() => {
+    if (!resetsAt) return;
+    const delay = new Date(resetsAt).getTime() - Date.now();
+    if (delay <= 0) return;
+    const timer = window.setTimeout(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.nutrientLookupQuota() });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [queryClient, resetsAt]);
+
   const nameRegistration = register('name', { onBlur: onNameBlur });
   const emojiRegistration = register('emoji', {
     onChange: (event: { target: { value: string } }) => {
@@ -369,6 +391,19 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
     },
   });
   const nameId = `${emojiId}-name`;
+  const typedName = (name ?? '').trim();
+  const nameMissed = typedName !== '' && typedName === missedName;
+  const lookupNotFound = lookup.isError && lookup.error instanceof ApiRequestError && lookup.error.status === 404;
+  const limitMessage =
+    atLimit && quota.data
+      ? `Você atingiu o limite de pesquisas de hoje. ${lookupQuotaCaption(quota.data, new Date())}. Dá para preencher os campos à mão.`
+      : null;
+  const lookupMessage =
+    lookup.isError && (!lookupNotFound || nameMissed)
+      ? lookup.error instanceof ApiRequestError
+        ? lookup.error.message
+        : 'Não foi possível pesquisar agora. Tente de novo.'
+      : null;
 
   return (
     <form noValidate className="flex flex-col gap-5" onSubmit={(event) => void submit(event)}>
@@ -406,15 +441,26 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
 
       {food ? null : (
         <div className="flex flex-col gap-2">
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="lg"
-            className="w-full rounded-xl"
-            disabled={(name ?? '').trim() === '' || filled || lookup.isPending || !online}
+            className={cn(
+              'relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl border border-tertiary/45 bg-surface px-4 text-base font-medium text-text outline-none',
+              'hover:bg-tertiary/10 focus-visible:ring-3 focus-visible:ring-ring',
+              'disabled:pointer-events-none',
+              lookup.isPending ? 'disabled:opacity-100' : 'disabled:opacity-50',
+            )}
+            disabled={typedName === '' || filled || lookup.isPending || !online || nameMissed || atLimit}
             aria-busy={lookup.isPending || undefined}
+            aria-describedby={`${emojiId}-lookup`}
             onClick={() => {
-              lookup.mutate((name ?? '').trim(), {
+              lookup.mutate(typedName, {
+                onError: (error) => {
+                  if (!(error instanceof ApiRequestError)) return;
+                  if (error.status === 404) setMissedName(typedName);
+                  if (error.status === 429) {
+                    void queryClient.invalidateQueries({ queryKey: queryKeys.nutrientLookupQuota() });
+                  }
+                },
                 onSuccess: (value) => {
                   setValue('kcal', decimalInput(value.kcal));
                   setValue('carbG', decimalInput(value.carbG));
@@ -432,13 +478,22 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
               });
             }}
           >
-            {lookup.isPending ? 'Buscando nutrientes…' : 'Preencher nutrientes'}
-          </Button>
-          {lookup.isError ? (
+            {lookup.isPending ? (
+              <span aria-hidden="true" className="nutrient-lookup-fill pointer-events-none absolute inset-0 bg-tertiary/30" />
+            ) : null}
+            <Sparkles aria-hidden="true" className="relative size-4 text-tertiary" />
+            <span className="relative">
+              {lookup.isPending ? 'Preenchendo com IA…' : filled ? 'Preenchido com IA' : 'Preencher com IA'}
+            </span>
+          </button>
+          <p id={`${emojiId}-lookup`} className="text-sm text-text-muted">
+            {filled
+              ? 'Dá para corrigir os campos antes de salvar.'
+              : 'Usa o nome para buscar uma tabela por 100 g.'}
+          </p>
+          {limitMessage ?? lookupMessage ? (
             <p role="alert" className="text-sm text-danger-text">
-              {lookup.error instanceof ApiRequestError
-                ? lookup.error.message
-                : 'Não foi possível pesquisar agora. Tente de novo.'}
+              {limitMessage ?? lookupMessage}
             </p>
           ) : null}
         </div>
@@ -446,8 +501,14 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-3 text-base font-semibold text-text">Por 100 g</legend>
-        <div className="grid grid-cols-2 gap-4">
-          <DecimalField name="kcal" label="Calorias (kcal)" register={register} error={errors.kcal?.message} />
+        <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+          <DecimalField
+            className="col-span-2"
+            name="kcal"
+            label="Calorias (kcal)"
+            register={register}
+            error={errors.kcal?.message}
+          />
           <DecimalField name="carbG" label="Carboidratos (g)" register={register} error={errors.carbG?.message} />
           <DecimalField name="proteinG" label="Proteínas (g)" register={register} error={errors.proteinG?.message} />
           <DecimalField name="fatG" label="Gorduras (g)" register={register} error={errors.fatG?.message} />
@@ -467,11 +528,13 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
       <details
         open={microsOpen}
         onToggle={(event) => setMicrosOpen(event.currentTarget.open)}
-        className="group rounded-xl border border-border">
-        <summary className="flex min-h-11 cursor-pointer items-center rounded-xl px-4 text-base font-semibold text-text outline-none focus-visible:ring-3 focus-visible:ring-ring">
-          Micronutrientes (opcional)
+        className="group rounded-xl border border-border bg-surface"
+      >
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-base font-semibold text-text outline-none focus-visible:ring-3 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <span>Micronutrientes (opcional)</span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-text-muted group-open:rotate-180" />
         </summary>
-        <div className="grid grid-cols-2 gap-4 px-4 pt-1 pb-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-4 px-4 pt-1 pb-4">
           {NUTRIENTS.map(([key, label, unit]) => (
             <DecimalField
               key={key}
@@ -493,16 +556,17 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
         <p className="text-sm text-text-muted">Sem conexão: salve quando estiver online.</p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Button
           type="submit"
           size="lg"
+          className="w-full sm:w-auto"
           aria-busy={mutation.isPending || undefined}
           disabled={mutation.isPending || !online}
         >
           Salvar
         </Button>
-        {back}
+        <div className="flex justify-center sm:justify-start">{back}</div>
       </div>
 
       {food && onDeleted ? <DeleteFood food={food} onDeleted={onDeleted} /> : null}

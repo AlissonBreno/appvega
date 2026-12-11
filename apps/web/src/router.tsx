@@ -45,6 +45,7 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: 'refeicoes', lazy: () => import('./pages/profile/meals/my-meals-page') },
                   { path: 'dados', lazy: () => import('./pages/profile/personal-data-page') },
+                  { path: 'habilidades', lazy: () => import('./pages/profile/abilities-page') },
                   { path: 'senha', lazy: () => import('./pages/profile/password-page') },
                 ],
               },

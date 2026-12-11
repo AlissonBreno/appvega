@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { newId, NUTRIENT_LOOKUP_DAILY_LIMIT, saoPauloDayRange } from '@vega/domain';
+import {
+  newId,
+  NUTRIENT_LOOKUP_DAILY_LIMIT,
+  type NutrientLookupQuota as LookupQuota,
+  saoPauloDayRange,
+} from '@vega/domain';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -20,5 +25,14 @@ export class NutrientLookupQuota {
       });
       return 'reserved';
     });
+  }
+
+  /** Conta o dia de São Paulo. Não abre transação e não grava linha. */
+  async usage(userId: string, now: Date = new Date()): Promise<LookupQuota> {
+    const { start, end } = saoPauloDayRange(now);
+    const used = await this.prisma.nutrientLookupUse.count({
+      where: { userId, createdAt: { gte: start, lt: end } },
+    });
+    return { used, limit: NUTRIENT_LOOKUP_DAILY_LIMIT, resetsAt: end.toISOString() };
   }
 }
