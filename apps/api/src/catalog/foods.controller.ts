@@ -5,6 +5,9 @@ import {
   type FoodListItem,
   type FoodSearchQuery,
   FoodSearchQuerySchema,
+  type NutrientLookupBody,
+  NutrientLookupBodySchema,
+  type NutrientLookupResponse,
   resolveEmoji,
   type UpsertFoodBody,
   UpsertFoodBodySchema,
@@ -36,6 +39,15 @@ export class FoodsController {
     query: z.infer<typeof EmojiSuggestionQuerySchema>,
   ): EmojiSuggestion {
     return { emoji: resolveEmoji(query.name) };
+  }
+
+  @Post('nutrient-lookup')
+  @HttpCode(200)
+  lookup(
+    @CurrentUser() userId: string,
+    @Body(new ZodValidationPipe(NutrientLookupBodySchema)) body: NutrientLookupBody,
+  ): Promise<NutrientLookupResponse> {
+    return this.foods.lookup(userId, body.name);
   }
 
   @Get(':id')

@@ -3,13 +3,17 @@ import {
   type FoodDetail,
   type FoodListItem,
   type FoodSearchQuery,
+  type NutrientLookupResponse,
   normalizeText,
   round1,
   type UpsertFoodBody,
 } from '@vega/domain';
 import { ApiException } from '../common/api-exception.js';
+import { env } from '../config/env.js';
 import { FavoritesRepository } from './favorites.repository.js';
 import { type FoodData, FoodsRepository, MIN_QUERY_LENGTH, toFoodDetail } from './foods.repository.js';
+import { GeminiLookupError, lookupNutrients } from './gemini-nutrient-lookup.js';
+import { NutrientLookupQuota } from './nutrient-lookup-quota.js';
 
 const notFound = () => new ApiException('NOT_FOUND', 'Alimento não encontrado');
 
@@ -29,7 +33,27 @@ export class FoodsService {
   constructor(
     private readonly foods: FoodsRepository,
     private readonly favorites: FavoritesRepository,
+    private readonly quota: NutrientLookupQuota,
   ) {}
+
+  async lookup(userId: string, name: string): Promise<NutrientLookupResponse> {
+    if (!env.GEMINI_API_KEY) throw new ApiException('INTERNAL', 'Não foi possível pesquisar agora. Tente de novo.');
+    const slot = await this.quota.reserve(userId);
+    if (slot === 'limit') {
+      throw new ApiException(
+        'TOO_MANY_REQUESTS',
+        'Você atingiu o limite de pesquisas de hoje. Dá para preencher os campos à mão.',
+      );
+    }
+    try {
+      return await lookupNutrients(name, fetch, env.GEMINI_API_KEY);
+    } catch (error) {
+      if (error instanceof GeminiLookupError && (error.kind === 'empty' || error.kind === 'invalid')) {
+        throw new ApiException('NOT_FOUND', 'Não encontrei uma tabela nutricional para esse nome.');
+      }
+      throw new ApiException('INTERNAL', 'Não foi possível pesquisar agora. Tente de novo.');
+    }
+  }
 
   /**
    * Com menos de 2 caracteres (após normalizar), não busca: devolve todos os favoritos
