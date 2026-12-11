@@ -1,5 +1,4 @@
 import { daysBetween, todayLocal, type Me } from '@vega/domain';
-import { Sparkles } from 'lucide-react';
 
 type ProfileSummaryProps = {
   me: Me;
@@ -19,6 +18,18 @@ const weightStat = (kg: number): string => {
   const rounded = Math.round(kg * 10) / 10;
   const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
   return `${text}kg`;
+};
+
+const firstLetter = (word: string): string => word.charAt(0).toLocaleUpperCase('pt-BR');
+
+/** Iniciais do avatar: primeira letra do primeiro nome e do último. "Alisson Goulart" → "AG". */
+export const nameInitials = (name: string): string => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0];
+  if (!first) return '';
+  const last = parts[parts.length - 1];
+  if (!last || parts.length === 1) return firstLetter(first);
+  return `${firstLetter(first)}${firstLetter(last)}`;
 };
 
 /** “Rastreando há N dias”, pelo dia local da criação da conta. */
@@ -57,8 +68,11 @@ export function ProfileSummary({ me, kcalGoal }: ProfileSummaryProps) {
     <div className="flex flex-col gap-4 rounded-2xl bg-surface p-6 ring-1 ring-foreground/10">
       <div className="flex flex-col items-center gap-4 py-4">
         <div className="rounded-full shadow-[0_0_12px_color-mix(in_srgb,var(--secondary)_25%,transparent)]">
-          <div className="flex size-20 items-center justify-center rounded-full bg-gradient-to-br from-secondary to-primary text-text">
-            <Sparkles aria-hidden="true" className="size-7" />
+          <div
+            aria-hidden="true"
+            className="flex size-20 items-center justify-center rounded-full bg-gradient-to-br from-secondary to-primary text-3xl leading-none font-bold tracking-wide text-text"
+          >
+            {nameInitials(me.name)}
           </div>
         </div>
         <div className="flex flex-col items-center gap-1">
