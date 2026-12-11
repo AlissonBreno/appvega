@@ -18,6 +18,7 @@ export const EnvSchema = z
     APP_ORIGINS: z.string().optional(),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
     TACO_DATA_DIR: z.string().min(1).default(resolve(repoRoot, 'data/taco')),
+    GEMINI_API_KEY: z.string().min(1).optional(),
   })
   .transform((env, ctx) => {
     if (env.APP_ORIGIN === undefined && env.NODE_ENV === 'production') {

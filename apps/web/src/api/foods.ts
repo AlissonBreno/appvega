@@ -11,6 +11,8 @@ import {
   type EmojiSuggestion,
   type FoodDetail,
   type FoodListItem,
+  type NutrientLookupQuota,
+  type NutrientLookupResponse,
   type UpsertFoodBody,
 } from '@vega/domain';
 import { useDebouncedValue } from '~/hooks/use-debounced-value';
@@ -31,7 +33,7 @@ export function useFoodSearch({ q, favorites = false }: FoodSearchParams) {
 
 /**
  * Busca já com o termo final, sem espera: para quem faz a própria espera de 250 ms e precisa saber
- * qual termo os resultados respondem (a busca do fluxo usa o mesmo termo no "Criar alimento").
+ * qual termo os resultados respondem.
  */
 export function useFoodSearchNow({ q, favorites = false }: FoodSearchParams) {
   const term = normalizeText(q);
@@ -150,3 +152,20 @@ export function useDeleteFood() {
     },
   });
 }
+
+export const useNutrientLookupQuota = (enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.nutrientLookupQuota(),
+    queryFn: ({ signal }) => apiFetch<NutrientLookupQuota>('/foods/nutrient-lookup-quota', { signal }),
+    enabled,
+  });
+
+export const useLookupNutrients = () => {
+  return useMutation({
+    mutationFn: (name: string) =>
+      apiFetch<NutrientLookupResponse>('/foods/nutrient-lookup', {
+        method: 'POST',
+        json: { name },
+      }),
+  });
+};
