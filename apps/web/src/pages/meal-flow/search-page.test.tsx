@@ -49,52 +49,56 @@ afterEach(() => {
 });
 
 describe('Busca', () => {
-  it('sem resultado, "Criar alimento" leva a novo-alimento?nome= dentro do fluxo', async () => {
+  it('antes de buscar, "Criar novo alimento" já abre o cadastro dentro do fluxo', async () => {
     serve(() => []);
     const { router } = renderWithSession(PATH);
-    fireEvent.change(await screen.findByLabelText('Buscar alimento'), {
-      target: { value: 'xyzw' },
-    });
+    const create = await screen.findByRole('link', { name: 'Criar novo alimento' });
+    expect(create.getAttribute('href')).toBe(`/refeicao/${MEAL_ID}/novo-alimento?d=${DATE}`);
 
-    const create = await screen.findByRole('link', { name: 'Criar alimento' });
-    expect(create.getAttribute('href')).toBe(
-      `/refeicao/${MEAL_ID}/novo-alimento?nome=xyzw&d=${DATE}`,
-    );
     fireEvent.click(create);
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/novo-alimento`),
     );
-    expect(router.state.location.search).toBe(`?nome=xyzw&d=${DATE}`);
+    expect(router.state.location.search).toBe(`?d=${DATE}`);
   });
 
-  it('"Criar alimento" só aparece com o termo da busca que de fato voltou vazia', async () => {
+  it('com texto no campo, "Criar novo alimento" leva esse nome sem esperar a busca', async () => {
     const gate = deferred();
-    const searches = serve(() => []).searches;
+    const searches = serve(() => [arroz]).searches;
     server.use(
       http.get('*/api/v1/foods', async ({ request }) => {
         const url = new URL(request.url);
         searches.push(url.search);
         if (url.searchParams.get('q') === 'xyzwk') await gate.promise;
-        return HttpResponse.json([]);
+        return HttpResponse.json([arroz]);
       }),
     );
-    renderWithSession(PATH);
+    const { router } = renderWithSession(PATH);
     const input = await screen.findByLabelText('Buscar alimento');
-    fireEvent.change(input, { target: { value: 'xyzw' } });
-    expect(
-      (await screen.findByRole('link', { name: 'Criar alimento' })).getAttribute('href'),
-    ).toContain('nome=xyzw&');
+    const create = screen.getByRole('link', { name: 'Criar novo alimento' });
 
-    // Termo novo: durante a espera de 250 ms e enquanto a busca dele carrega, nada de link velho.
+    fireEvent.change(input, { target: { value: 'xyzw' } });
+    expect(create.getAttribute('href')).toBe(
+      `/refeicao/${MEAL_ID}/novo-alimento?nome=xyzw&d=${DATE}`,
+    );
+
+    // O nome acompanha o campo na hora, mesmo com a busca do termo novo ainda no ar.
     fireEvent.change(input, { target: { value: 'xyzwk' } });
-    expect(screen.queryByRole('link', { name: 'Criar alimento' })).toBeNull();
+    expect(create.getAttribute('href')).toBe(
+      `/refeicao/${MEAL_ID}/novo-alimento?nome=xyzwk&d=${DATE}`,
+    );
     await waitFor(() => expect(searches).toContain('?q=xyzwk'));
-    expect(screen.queryByRole('link', { name: 'Criar alimento' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Criar novo alimento' }).getAttribute('href')).toBe(
+      `/refeicao/${MEAL_ID}/novo-alimento?nome=xyzwk&d=${DATE}`,
+    );
 
     gate.resolve();
-    expect(
-      (await screen.findByRole('link', { name: 'Criar alimento' })).getAttribute('href'),
-    ).toBe(`/refeicao/${MEAL_ID}/novo-alimento?nome=xyzwk&d=${DATE}`);
+    await screen.findByRole('list', { name: 'Resultados' });
+    fireEvent.click(screen.getByRole('link', { name: 'Criar novo alimento' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/refeicao/${MEAL_ID}/novo-alimento`),
+    );
+    expect(router.state.location.search).toBe(`?nome=xyzwk&d=${DATE}`);
   });
 
   it('digitar 5 letras atualiza a URL no máximo uma vez, depois da espera', async () => {
@@ -205,6 +209,7 @@ describe('Fluxo da refeição: apresentação', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { level: 2, name: 'Adicionar alimento' })).toBeTruthy();
     expect(within(dialog).getByLabelText('Buscar alimento')).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Criar novo alimento' })).toBeTruthy();
     const h1 = document.querySelectorAll('h1');
     expect(h1).toHaveLength(1);
     expect(h1[0]?.textContent).toBe('VEGA');
@@ -262,6 +267,7 @@ describe('Fluxo da refeição: apresentação', () => {
     const panel = await screen.findByRole('region', { name: 'Adicionar alimento' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(panel).getByLabelText('Buscar alimento')).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: 'Criar novo alimento' })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Barra de abas' })).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
     await waitFor(() =>

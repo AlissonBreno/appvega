@@ -31,7 +31,7 @@ export function useFoodSearch({ q, favorites = false }: FoodSearchParams) {
 
 /**
  * Busca já com o termo final, sem espera: para quem faz a própria espera de 250 ms e precisa saber
- * qual termo os resultados respondem (a busca do fluxo usa o mesmo termo no "Criar alimento").
+ * qual termo os resultados respondem.
  */
 export function useFoodSearchNow({ q, favorites = false }: FoodSearchParams) {
   const term = normalizeText(q);

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { normalizeText, type FoodListItem } from '@vega/domain';
-import { Check, Star } from 'lucide-react';
+import { Check, Plus, Star } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
@@ -76,7 +76,7 @@ export function Component() {
   const [params, setParams] = useSearchParams();
   // O campo é estado local; a URL só guarda o termo já assentado (ver o efeito abaixo).
   const [q, setQ] = useState(() => params.get('q') ?? '');
-  // Termo que a busca de fato usa: os resultados (e o "Criar alimento") respondem a ele.
+  // Termo que a busca de fato usa. O atalho de criar alimento usa o que está no campo, na hora.
   const searched = useDebouncedValue(q, SEARCH_DEBOUNCE_MS);
   const favorites = params.get('filtro') === FAVORITES;
   const online = useOnline();
@@ -119,7 +119,11 @@ export function Component() {
   // A lista vazia vale para `searched`; enquanto o campo muda ou a busca nova carrega, não vale.
   const settled = !isPlaceholderData && searched === q;
   const term = searched.trim();
-  const createHref = `/refeicao/${mealId}/novo-alimento?${new URLSearchParams({ nome: term, d: date })}`;
+  const typedName = q.trim();
+  const createHref = `/refeicao/${mealId}/novo-alimento?${new URLSearchParams({
+    ...(typedName ? { nome: typedName } : {}),
+    d: date,
+  })}`;
 
   let results;
   if (tooShort) {
@@ -145,16 +149,9 @@ export function Component() {
     );
   } else if (data && settled) {
     results = (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-text-muted">
-          {favorites && !term ? 'Você ainda não tem favoritos.' : 'Nenhum alimento encontrado.'}
-        </p>
-        {term ? (
-          <Link to={createHref} className={buttonVariants({ variant: 'secondary' })}>
-            Criar alimento
-          </Link>
-        ) : null}
-      </div>
+      <p className="text-sm text-text-muted">
+        {favorites && !term ? 'Você ainda não tem favoritos.' : 'Nenhum alimento encontrado.'}
+      </p>
     );
   } else if (isError) {
     results = (
@@ -191,6 +188,15 @@ export function Component() {
       backLabel="Voltar ao lote"
       onClose={close}
       bodyClassName="flex flex-col gap-4"
+      footer={
+        <Link
+          to={createHref}
+          className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full rounded-xl')}
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          Criar novo alimento
+        </Link>
+      }
     >
       <div className="flex flex-col gap-2">
         <Label htmlFor={inputId}>Buscar alimento</Label>
