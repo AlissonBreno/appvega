@@ -11,6 +11,7 @@ import {
   type EmojiSuggestion,
   type FoodDetail,
   type FoodListItem,
+  type NutrientLookupResponse,
   type UpsertFoodBody,
 } from '@vega/domain';
 import { useDebouncedValue } from '~/hooks/use-debounced-value';
@@ -150,3 +151,13 @@ export function useDeleteFood() {
     },
   });
 }
+
+export const useLookupNutrients = () => {
+  return useMutation({
+    mutationFn: (name: string) =>
+      apiFetch<NutrientLookupResponse>('/foods/nutrient-lookup', {
+        method: 'POST',
+        json: { name },
+      }),
+  });
+};

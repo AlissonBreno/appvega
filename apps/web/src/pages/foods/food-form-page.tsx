@@ -12,7 +12,13 @@ import { useForm, useWatch, type Path, type UseFormRegister } from 'react-hook-f
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { ApiRequestError, NetworkError } from '~/api/client';
-import { useCreateFood, useDeleteFood, useFood, useUpdateFood } from '~/api/foods';
+import {
+  useCreateFood,
+  useDeleteFood,
+  useFood,
+  useLookupNutrients,
+  useUpdateFood,
+} from '~/api/foods';
 import { Button, buttonVariants } from '~/components/ui/shadcn/button';
 import { Input } from '~/components/ui/shadcn/input';
 import { Label } from '~/components/ui/shadcn/label';
@@ -290,9 +296,11 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
   const update = useUpdateFood();
   const mutation = food ? update : create;
   const online = useOnline();
+  const lookup = useLookupNutrients();
   const emojiId = useId();
   // Um emoji escolhido pelo usuário (ou o do alimento em edição) nunca é trocado pela sugestão.
   const [emojiPicked, setEmojiPicked] = useState(Boolean(food));
+  const [filled, setFilled] = useState(false);
   const [initial] = useState(() => defaultValues(food, initialName));
   const [microsOpen, setMicrosOpen] = useState(() =>
     NUTRIENTS.some(([key]) => initial.nutrients[key] !== ''),
@@ -395,6 +403,46 @@ function FoodForm({ food, initialName = '', onSaved, onDeleted, back }: FoodForm
           applySuggestion(value);
         }}
       />
+
+      {food ? null : (
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full rounded-xl"
+            disabled={(name ?? '').trim() === '' || filled || lookup.isPending || !online}
+            aria-busy={lookup.isPending || undefined}
+            onClick={() => {
+              lookup.mutate((name ?? '').trim(), {
+                onSuccess: (value) => {
+                  setValue('kcal', decimalInput(value.kcal));
+                  setValue('carbG', decimalInput(value.carbG));
+                  setValue('proteinG', decimalInput(value.proteinG));
+                  setValue('fatG', decimalInput(value.fatG));
+                  setValue('fiberG', decimalInput(value.fiberG));
+                  for (const [key] of NUTRIENTS) {
+                    setValue(`nutrients.${key}`, decimalInput(value.nutrients[key]));
+                  }
+                  setEmojiPicked(true);
+                  applySuggestion(value.emoji);
+                  if (NUTRIENTS.some(([key]) => value.nutrients[key] != null)) setMicrosOpen(true);
+                  setFilled(true);
+                },
+              });
+            }}
+          >
+            {lookup.isPending ? 'Buscando nutrientes…' : 'Preencher nutrientes'}
+          </Button>
+          {lookup.isError ? (
+            <p role="alert" className="text-sm text-danger-text">
+              {lookup.error instanceof ApiRequestError
+                ? lookup.error.message
+                : 'Não foi possível pesquisar agora. Tente de novo.'}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-3 text-base font-semibold text-text">Por 100 g</legend>
