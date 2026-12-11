@@ -8,8 +8,8 @@ describe('Sobre', () => {
     serveProfile();
     renderWithSession('/perfil');
     const sobre = await section('VEGA · Nutrição fácil');
-    // A versão vem do package.json do web (1.0.0), injetada como __APP_VERSION__.
-    expect(within(sobre).getByText('v1.0.0')).toBeTruthy();
+    // A versão vem do package.json do web (1.1.0), injetada como __APP_VERSION__.
+    expect(within(sobre).getByText('v1.1.0')).toBeTruthy();
     expect(
       within(sobre).getByText('Auxilia o monitoramento nutricional e não substitui acompanhamento clínico.'),
     ).toBeTruthy();

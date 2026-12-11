@@ -245,7 +245,7 @@ O Postgres não precisa de deploy: é criado uma vez e segue ligado.
 
 ```sh
 curl -fsS https://www.oappvega.com.br/api/v1/health
-# {"status":"ok","version":"1.0.0"}
+# {"status":"ok","version":"1.1.0"}
 ```
 
 O `version` é o do `apps/api/package.json`. A versão do web aparece na tela "Sobre" do app.
