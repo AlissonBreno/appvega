@@ -28,7 +28,7 @@ describe('GET /api/v1/health', () => {
     const res = await ctx.http.get('/api/v1/health');
 
     expect(res.status).toBe(200);
-    expect(packageVersion).toBe('1.0.0');
+    expect(packageVersion).toBe('1.1.0');
     expect(res.body).toEqual({ status: 'ok', version: packageVersion });
   });
 
