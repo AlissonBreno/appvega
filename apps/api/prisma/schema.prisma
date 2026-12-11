@@ -32,14 +32,15 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  refreshTokens RefreshToken[]
-  weights       Weight[]
-  goals         Goal[]
-  foods         Food[]
-  favorites     Favorite[]
-  meals         Meal[]
-  batches       Batch[]
-  entries       Entry[]
+  refreshTokens      RefreshToken[]
+  weights            Weight[]
+  goals              Goal[]
+  foods              Food[]
+  favorites          Favorite[]
+  meals              Meal[]
+  batches            Batch[]
+  entries            Entry[]
+  nutrientLookupUses NutrientLookupUse[]
 
   @@map("users")
 }
@@ -204,4 +205,15 @@ model Entry {
   @@index([batchId])
   @@index([foodId])
   @@map("entries")
+}
+
+model NutrientLookupUse {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("nutrient_lookup_uses")
 }
