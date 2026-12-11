@@ -40,6 +40,7 @@ services:
     environment:
       DATABASE_URL: postgresql://vega_app:${VEGA_APP_PASSWORD}@postgres:5432/vega?schema=public
       JWT_SECRET: ${JWT_SECRET:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       TRUST_PROXY_HOPS: "1"
       COOKIE_SECURE: "false" # http://localhost. Em produção fica o padrão (true).
       APP_ORIGIN: http://localhost:${WEB_PORT:-8080}
